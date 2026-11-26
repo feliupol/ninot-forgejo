@@ -13,6 +13,7 @@ test = ["httpx>=0.28,<1", "pytest>=8,<9"]
 
 [dependency-groups]
 release = ["setuptools-scm>=8"]
+ci = ["maturin>=1,<2", "ruff>=0.16.10", "pytest>=8,<9", "httpx>=0.28,<1", "mypy"]
 
 [tool.maturin]
 module-name = "ninot_forgejo._native"
