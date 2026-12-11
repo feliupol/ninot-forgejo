@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use super::{Hook, State, Tracker, now};
 use crate::api::Caller;
 use crate::parse;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// A repository, owned by exactly one user.
 pub struct Repo {
@@ -15,9 +15,9 @@ pub struct Repo {
     pub description: Option<String>,
     pub private: bool,
     pub default_branch: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub pushed_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub pushed_at: Option<Timestamp>,
     /// Bare git repository, named after the id so renames leave it in place.
     pub git_dir: PathBuf,
     /// The issues, labels and comments of the repository.

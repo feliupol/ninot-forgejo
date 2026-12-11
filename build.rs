@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 use schemars::schema::Schema;
 use serde_json::{Map, Value};
-use typify::TypeSpaceSettings;
+use typify::{TypeSpaceImpl, TypeSpaceSettings};
 
 const SPEC: &str = "spec/forgejo.v1.json";
 const OVERRIDES: &str = "spec/overrides.json";
@@ -132,7 +132,18 @@ fn models(spec: &Value) -> String {
             (name.clone(), schema)
         })
         .collect();
-    let mut space = typify::TypeSpace::new(&TypeSpaceSettings::default());
+    let mut settings = TypeSpaceSettings::default();
+    datetime_conversions(&definitions, &mut settings);
+    settings.with_conversion(
+        schemars::schema::SchemaObject {
+            instance_type: Some(schemars::schema::InstanceType::String.into()),
+            format: Some("date-time".to_owned()),
+            ..Default::default()
+        },
+        "::jiff::Timestamp",
+        [TypeSpaceImpl::Display, TypeSpaceImpl::FromStr].into_iter(),
+    );
+    let mut space = typify::TypeSpace::new(&settings);
     space
         .add_ref_types(schemas)
         .expect("cannot convert the definitions to types");
@@ -144,6 +155,57 @@ fn models(spec: &Value) -> String {
          // one, never this file.\n\n{}",
         prettyplease::unparse(&file)
     )
+}
+
+/// Replaces each `date-time` schema with Jiff's RFC 3339 timestamp type.
+fn datetime_conversions(definitions: &Map<String, Value>, settings: &mut TypeSpaceSettings) {
+    fn visit(value: &Value, settings: &mut TypeSpaceSettings) {
+        match value {
+            Value::Object(object) => {
+                if object.get("format").and_then(Value::as_str) == Some("date-time") {
+                    let type_name = object.get("type").and_then(Value::as_str);
+                    let nullable = object.get("type").and_then(Value::as_array);
+                    if type_name == Some("string") {
+                        add_datetime_conversion(object.clone(), settings);
+                    } else if nullable.is_some_and(|types| {
+                        types.iter().any(|value| value == "string")
+                            && types.iter().any(|value| value == "null")
+                    }) {
+                        let mut inner = object.clone();
+                        let _ = inner.insert("type".to_owned(), Value::String("string".to_owned()));
+                        if let Some(values) = inner.get_mut("enum").and_then(Value::as_array_mut) {
+                            values.retain(|value| !value.is_null());
+                        }
+                        add_datetime_conversion(inner, settings);
+                    }
+                }
+                for value in object.values() {
+                    visit(value, settings);
+                }
+            }
+            Value::Array(values) => {
+                for value in values {
+                    visit(value, settings);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    for definition in definitions.values() {
+        visit(definition, settings);
+    }
+}
+
+/// Registers one generated schema as a Jiff timestamp.
+fn add_datetime_conversion(schema: Map<String, Value>, settings: &mut TypeSpaceSettings) {
+    let schema = serde_json::from_value(Value::Object(schema))
+        .expect("a date-time schema is a valid schema object");
+    settings.with_conversion(
+        schema,
+        "::jiff::Timestamp",
+        [TypeSpaceImpl::Display, TypeSpaceImpl::FromStr].into_iter(),
+    );
 }
 
 /// The name of `root` and of every definition it reaches through a `$ref`, so that a generated

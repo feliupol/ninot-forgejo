@@ -1,7 +1,7 @@
 //! Comments on the issues of a repository.
 
 use super::{Tracker, now};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// A comment on an issue, which the issues and the repository list by id.
 pub struct Comment {
@@ -12,8 +12,8 @@ pub struct Comment {
     /// Login of the user who wrote the comment.
     pub poster: String,
     pub body: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 impl Tracker {

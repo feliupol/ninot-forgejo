@@ -1,7 +1,7 @@
 //! Repository webhooks and the deliveries sent to them.
 
 use crate::webhooks::DeliveryHeaders;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// A repository webhook.
 #[derive(Clone)]
@@ -15,8 +15,8 @@ pub struct Hook {
     pub content_type: String,
     pub secret: Option<String>,
     pub insecure_ssl: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
 }
 
 impl Hook {
@@ -43,7 +43,7 @@ pub struct Delivery {
     pub url: String,
     pub headers: DeliveryHeaders,
     pub body: Vec<u8>,
-    pub delivered_at: DateTime<Utc>,
+    pub delivered_at: Timestamp,
     /// Set once the attempt finished with an HTTP response.
     pub status_code: Option<u16>,
     /// Set once the attempt failed without an HTTP response.

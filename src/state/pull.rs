@@ -2,7 +2,7 @@
 //! Pull requests alongside issues, sharing the same numbering.
 
 use super::{State, Status, now};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Deserialize;
 
 /// A timeline event kind supported by the fixture.
@@ -39,7 +39,7 @@ pub struct TimelineEvent {
     /// Event kind returned in the REST timeline.
     pub kind: TimelineEventKind,
     /// Event creation time.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,10 +101,10 @@ pub struct PullRequest {
     pub assignees: Vec<String>,
     pub base: String,
     pub head: String,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub closed_at: Option<DateTime<Utc>>,
-    pub merged_at: Option<DateTime<Utc>>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+    pub closed_at: Option<Timestamp>,
+    pub merged_at: Option<Timestamp>,
     pub merged_by: Option<String>,
     pub merge_commit_sha: Option<String>,
     pub merged: bool,

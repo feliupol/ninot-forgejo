@@ -1,7 +1,7 @@
 //! Labels of a repository: the labels an issue or a pull request can carry.
 
 use super::{Tracker, now};
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// A label of a repository, which issues and pull requests of it may carry.
 pub struct Label {
@@ -16,7 +16,7 @@ pub struct Label {
     pub exclusive: bool,
     /// Whether the label is kept out of the lists of assignable labels.
     pub is_archived: bool,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
 }
 
 /// What a request asks for when it creates a label.

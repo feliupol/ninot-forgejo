@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use super::{Comment, Label, State, now};
 use crate::api::Caller;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Whether an issue is open or closed, as Forgejo's `StateType` spells it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -52,10 +52,10 @@ pub struct Issue {
     pub labels: Vec<u64>,
     /// Logins of the users the issue is assigned to, in the order they were named.
     pub assignees: Vec<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
     /// When the issue was closed, and `None` while it is open.
-    pub closed_at: Option<DateTime<Utc>>,
+    pub closed_at: Option<Timestamp>,
 }
 
 /// What a request asks for when it files an issue.

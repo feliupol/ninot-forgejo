@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use super::Repo;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// A user of the fake. Forgejo's operations the fake serves have no organizations, so every
 /// owner of a repository is a user.
@@ -15,7 +15,7 @@ pub struct User {
     pub email: String,
     /// Whether the user administers every repository, as the built-in `admin` does.
     pub is_admin: bool,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     pub active: bool,
     pub restricted: bool,
     /// Repositories by lowercase name.

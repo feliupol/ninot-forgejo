@@ -4,7 +4,7 @@
 //! reads is what that description says the operation answers with; the only shape Forgejo itself
 //! departs from is what [`spec/overrides.json`](crate) records and why.
 //!
-//! Every field the spec declares as `format: date-time` is a [`DateTime<Utc>`], which is what
+//! Every field the spec declares as `format: date-time` is a [`jiff::Timestamp`], which is what
 //! serde renders as a timestamp a Go client can parse. One the fake has no time for is
 //! `null`, or [`crate::time::unset`], Forgejo's zero time; an empty string is not a date-time
 //! and makes Go refuse the whole response.
