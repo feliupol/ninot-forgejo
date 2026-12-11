@@ -568,6 +568,7 @@ mod tests {
             path: "/repos/alice/tool".to_owned(),
             params: Default::default(),
             query: Vec::new(),
+            raw_query: None,
             body: bytes::Bytes::new(),
             caller: None,
             api_url: "http://h/api/v1".to_owned(),

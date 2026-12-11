@@ -43,6 +43,8 @@ pub struct ApiRequest {
     /// Path parameters by their spec name.
     pub params: HashMap<String, String>,
     pub query: Vec<(String, String)>,
+    /// Raw query string, kept intact when Forgejo redirects a renamed repository.
+    pub raw_query: Option<String>,
     pub body: bytes::Bytes,
     pub caller: Option<Caller>,
     /// Base URL of the API as the client addressed it, such as `http://127.0.0.1:1234/api/v1`.
@@ -181,6 +183,15 @@ impl ApiResponse {
         }
     }
 
+    /// A permanent redirect to the current path of a renamed repository.
+    pub fn moved_permanently(location: String) -> Self {
+        Self {
+            status: 301,
+            headers: vec![("location".to_owned(), location)],
+            body: Body::Empty,
+        }
+    }
+
     pub fn bytes(status: u16, content_type: &str, bytes: Vec<u8>) -> Self {
         Self {
             status,
@@ -310,6 +321,7 @@ mod tests {
             query: url::form_urlencoded::parse(query.as_bytes())
                 .into_owned()
                 .collect(),
+            raw_query: (!query.is_empty()).then(|| query.to_owned()),
             body: bytes::Bytes::new(),
             caller: None,
             api_url: "http://h/api/v1".to_owned(),

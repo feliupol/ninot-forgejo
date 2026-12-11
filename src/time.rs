@@ -26,7 +26,7 @@ pub fn now() -> Timestamp {
 /// left empty: a Go client parsing the response as a timestamp refuses `""` outright, which is
 /// how `tea` came to reject a whole repository over its `mirror_updated`.
 pub fn unset() -> Timestamp {
-    Timestamp::from_second(UNSET_SECONDS).expect("the zero time is a timestamp Jiff holds")
+    Timestamp::from_second(UNSET_SECONDS).expect("the zero time is within Jiff's timestamp range")
 }
 
 /// The instant `date` names, in UTC as a `date-time` field renders it. git writes a signature
@@ -53,7 +53,7 @@ mod tests {
     #[test]
     fn an_unset_timestamp_is_the_zero_time_forgejo_sends() {
         // It is a sentinel rather than an instant: it names a moment before the epoch, which
-        // Jiff holds but a Go client parses like any other timestamp.
+        // Jiff holds it and a Go client parses it like any other timestamp.
         assert_eq!(
             serde_json::to_value(unset()).unwrap(),
             serde_json::json!("0001-01-01T00:00:00Z")

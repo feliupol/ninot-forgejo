@@ -77,6 +77,27 @@ fn create_get_list_and_delete_a_repository() {
 }
 
 #[test]
+fn renamed_repository_api_paths_redirect_and_preserve_the_query() {
+    let server = Server::start().unwrap();
+    let admin = Api::admin(&server);
+    admin.post("/user/repos", json!({ "name": "old" }));
+    assert_eq!(
+        admin
+            .patch("/repos/admin/old", json!({ "name": "new" }))
+            .status,
+        200
+    );
+
+    let reply = admin.get("/repos/admin/old/issues?state=closed&labels=bug%2Cdocs");
+    assert_eq!(reply.status, 301);
+    assert_eq!(
+        reply.header("location"),
+        Some("/api/v1/repos/admin/new/issues?state=closed&labels=bug%2Cdocs")
+    );
+    assert!(reply.body.is_null());
+}
+
+#[test]
 fn private_repositories_are_hidden_from_other_users() {
     let server = Server::start().unwrap();
     let admin = Api::admin(&server);

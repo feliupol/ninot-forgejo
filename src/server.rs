@@ -1125,6 +1125,7 @@ fn advance(app: &Arc<App>, url: &str, owner: &str, name: &str) -> io::Result<usi
                 ("index".to_owned(), index.to_string()),
             ]),
             query: Vec::new(),
+            raw_query: None,
             body: body.into(),
             caller: Some(Caller {
                 login: merge.caller,
@@ -1258,6 +1259,7 @@ impl App {
                         .collect()
                 })
                 .unwrap_or_default(),
+            raw_query: parts.uri.query().map(str::to_owned),
             body,
             caller,
             api_url,
@@ -1282,20 +1284,33 @@ impl App {
         let caller = self.authenticate(&parts.headers).ok().flatten();
         let resolved = {
             let state = lock(&self.state);
-            let target = state
+            state
                 .permission(caller.as_ref(), path.owner, path.repo)
-                .is_some()
-                .then(|| (path.owner.to_owned(), path.repo.to_owned()))
+                .and_then(|permission| {
+                    let repo = state.user(path.owner)?.repo(path.repo)?;
+                    Some((
+                        path.owner.to_owned(),
+                        repo.name.clone(),
+                        permission,
+                        repo.git_dir.clone(),
+                        false,
+                    ))
+                })
                 .or_else(|| {
                     state
                         .redirect(path.owner, path.repo)
-                        .map(|(owner, name)| (owner.to_owned(), name.to_owned()))
-                });
-            target.and_then(|(owner, name)| {
-                let permission = state.permission(caller.as_ref(), &owner, &name)?;
-                let git_dir = state.user(&owner)?.repo(&name)?.git_dir.clone();
-                Some((owner, name, permission, git_dir))
-            })
+                        .and_then(|(owner, name)| {
+                            let permission = state.permission(caller.as_ref(), owner, name)?;
+                            let repo = state.user(owner)?.repo(name)?;
+                            Some((
+                                owner.to_owned(),
+                                repo.name.clone(),
+                                permission,
+                                repo.git_dir.clone(),
+                                true,
+                            ))
+                        })
+                })
         };
         // Git asks for credentials when the request is anonymous, and reads the status when it
         // is not.
@@ -1309,10 +1324,21 @@ impl App {
             }
         };
         let (owner, name, git_dir) = match resolved {
-            Some((owner, name, permission, git_dir)) if !push || permission.push => {
+            Some((owner, name, _, _, true)) => {
+                let old_path = format!("/{}/{}", path.owner, path.repo);
+                let new_path = format!("/{owner}/{name}");
+                let location = request_path.replacen(&old_path, &new_path, 1);
+                let location = if query.is_empty() {
+                    location
+                } else {
+                    format!("{location}?{query}")
+                };
+                return ApiResponse::moved_permanently(location).into_axum(api_url, request_path);
+            }
+            Some((owner, name, permission, git_dir, false)) if !push || permission.push => {
                 (owner, name, git_dir)
             }
-            Some(_) => return denied(403, "Permission denied\n"),
+            Some((_, _, _, _, false)) => return denied(403, "Permission denied\n"),
             None => return denied(404, "Repository not found.\n"),
         };
         let header = |name: &str| {
@@ -1345,6 +1371,7 @@ impl App {
                 path: format!("/repos/{owner}/{name}"),
                 params: HashMap::new(),
                 query: Vec::new(),
+                raw_query: None,
                 body: bytes::Bytes::new(),
                 caller,
                 api_url: api_url.to_owned(),

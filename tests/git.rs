@@ -137,6 +137,22 @@ fn renamed_repositories_keep_serving_git_at_the_old_url() {
     let admin = Api::admin(&server);
     admin.post("/user/repos", json!({ "name": "old", "auto_init": true }));
     admin.patch("/repos/admin/old", json!({ "name": "new" }));
+    let response = reqwest::blocking::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap()
+        .get(format!(
+            "{}/admin/old.git/info/refs?service=git-upload-pack",
+            server.url()
+        ))
+        .basic_auth("oauth2", Some(server.admin_token()))
+        .send()
+        .unwrap();
+    assert_eq!(response.status().as_u16(), 301);
+    assert_eq!(
+        response.headers().get("location").unwrap(),
+        "/admin/new.git/info/refs?service=git-upload-pack"
+    );
     let work = TempDir::new();
     git_ok(
         &work.0,

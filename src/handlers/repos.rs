@@ -25,8 +25,8 @@ pub struct Found {
 /// taking it for a branch name of its own left the initialisation without a reference name.
 const DEFAULT_BRANCH: &str = "main";
 
-/// Resolves `{owner}/{repo}` for the caller. A repository renamed away answers under its new
-/// name, as Forgejo follows the old URL silently, and one invisible to the caller is a 404.
+/// Resolves `{owner}/{repo}` for the caller. A repository renamed away redirects to its new
+/// URL, as Forgejo does, and one invisible to the caller is a 404.
 pub fn find_repo(state: &State, request: &ApiRequest) -> Result<Found, ApiResponse> {
     let (owner, name) = (request.param("owner"), request.param("repo"));
     let caller = request.caller.as_ref();
@@ -45,20 +45,21 @@ pub fn find_repo(state: &State, request: &ApiRequest) -> Result<Found, ApiRespon
         });
     }
     if let Some((to_owner, to_name)) = state.redirect(owner, name)
-        && let Some(permission) = state.permission(caller, to_owner, to_name)
+        && state.permission(caller, to_owner, to_name).is_some()
     {
-        let user = state
-            .user(to_owner)
-            .expect("a redirected repository has an owner");
-        return Ok(Found {
-            owner: user.login.clone(),
-            name: user
-                .repo(to_name)
-                .expect("a redirected repository exists")
-                .name
-                .clone(),
-            permission,
-        });
+        let old_path = format!("/{owner}/{name}");
+        let new_path = format!("/{to_owner}/{to_name}");
+        let path = request.path.replacen(&old_path, &new_path, 1);
+        let api_prefix = request
+            .api_url
+            .strip_prefix(&request.web_url)
+            .unwrap_or_default();
+        let path = format!("{api_prefix}{path}");
+        let location = match &request.raw_query {
+            Some(query) => format!("{path}?{query}"),
+            None => path,
+        };
+        return Err(ApiResponse::moved_permanently(location));
     }
     Err(ApiResponse::not_found())
 }
