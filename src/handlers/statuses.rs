@@ -121,7 +121,16 @@ impl Handler for ops::RepoCreateStatus {
 impl Handler for ops::RepoListStatuses {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
         request.require_scope("read:repository")?;
-        Ok(paginate(request, history(&lock(state), request)?))
+        let mut statuses = history(&lock(state), request)?;
+        if let Some(wanted) = request.query("state") {
+            statuses.retain(|status| {
+                status
+                    .status
+                    .as_ref()
+                    .is_some_and(|value| value.as_str() == wanted)
+            });
+        }
+        Ok(paginate(request, statuses))
     }
 }
 

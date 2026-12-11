@@ -58,6 +58,16 @@ fn status_history_uses_the_latest_context_and_forgejo_priority() {
         api.get(&format!("{root}/commits/feature/status")).body["state"],
         "warning"
     );
+    for path in [
+        format!("{root}/statuses/{sha}?state=success"),
+        format!("{root}/commits/feature/statuses?state=success"),
+    ] {
+        let response = api.get(&path);
+        assert_eq!(response.status, 200);
+        let statuses = response.body.as_array().unwrap();
+        assert_eq!(statuses.len(), 1);
+        assert_eq!(statuses[0]["status"], "success");
+    }
     let comparison = api.get(&format!("{root}/compare/main...feature"));
     assert_eq!(comparison.status, 200, "{}", comparison.body);
     assert_eq!(comparison.body["total_commits"], 1);
