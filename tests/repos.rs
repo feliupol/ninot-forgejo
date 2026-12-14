@@ -220,3 +220,79 @@ fn a_zero_limit_means_the_default_page_size() {
     let listed = admin.get("/user/repos?limit=0");
     assert_eq!(listed.body.as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn migration_forks_and_push_mirrors_persist() {
+    let server = Server::start().unwrap();
+    let api = Api::admin(&server);
+    let migrated = api.post(
+        "/repos/migrate",
+        json!({
+            "clone_addr": "https://example.org/upstream.git", "repo_owner": "admin",
+            "repo_name": "project-upstream", "service": "git", "mirror": true,
+            "mirror_interval": "24h0m0s", "private": true
+        }),
+    );
+    assert_eq!(migrated.status, 201);
+    assert_eq!(migrated.body["mirror"], true);
+    assert_eq!(
+        api.get("/repos/admin/project-upstream").body["mirror_interval"],
+        "24h0m0s"
+    );
+    assert_eq!(
+        api.patch(
+            "/repos/admin/project-upstream",
+            json!({"mirror_interval": "12h0m0s"})
+        )
+        .body["mirror_interval"],
+        "12h0m0s"
+    );
+    assert_eq!(
+        api.post(
+            "/repos/admin/project-upstream/forks",
+            json!({"name": "project"})
+        )
+        .status,
+        202
+    );
+    assert_eq!(api.get("/repos/admin/project").body["fork"], true);
+    assert_eq!(
+        api.get("/repos/admin/project-upstream/forks").body[0]["full_name"],
+        "admin/project"
+    );
+    let mirror = api.post("/repos/admin/project/push_mirrors", json!({
+        "remote_address": "https://example.org/project.git", "remote_username": "user",
+        "remote_password": "test-password", "branch_filter": "main", "interval": "24h0m0s", "sync_on_commit": true
+    }));
+    assert_eq!(mirror.status, 200);
+    assert_date_times("PushMirror", &mirror.body);
+    assert!(mirror.body.get("remote_password").is_none());
+    let name = mirror.body["remote_name"].as_str().unwrap();
+    assert_eq!(
+        api.get("/repos/admin/project/push_mirrors").body[0]["remote_address"],
+        "https://example.org/project.git"
+    );
+    assert_eq!(
+        api.post("/repos/admin/project/push_mirrors-sync", json!({}))
+            .status,
+        200
+    );
+    assert_eq!(
+        api.delete(&format!("/repos/admin/project/push_mirrors/{name}"))
+            .status,
+        204
+    );
+    assert_eq!(
+        api.get("/repos/admin/project/push_mirrors")
+            .body
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        api.delete(&format!("/repos/admin/project/push_mirrors/{name}"))
+            .status,
+        404
+    );
+}

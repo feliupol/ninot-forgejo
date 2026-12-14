@@ -90,10 +90,10 @@ pub fn repo(
         description: repo.description.clone(),
         empty,
         private: repo.private,
-        fork: false,
+        fork: repo.fork_parent.is_some(),
         template: false,
         parent: Box::new(None),
-        mirror: false,
+        mirror: repo.mirror,
         internal: false,
         size: 0,
         object_format_name: types::RepositoryObjectFormatName::Sha1,
@@ -102,7 +102,7 @@ pub fn repo(
         link: String::new(),
         ssh_url: format!("git@{host}:{full_name}.git"),
         clone_url: format!("{html}.git"),
-        original_url: String::new(),
+        original_url: repo.original_url.clone(),
         website: String::new(),
         stars_count: 0,
         forks_count: 0,
@@ -138,7 +138,7 @@ pub fn repo(
         allow_fast_forward_only_merge: false,
         allow_squash_merge: true,
         ignore_whitespace_conflicts: false,
-        mirror_interval: String::new(),
+        mirror_interval: repo.mirror_interval.clone(),
         // A repository that is no mirror has never been mirrored. Forgejo renders such a time as
         // its zero time, and the spec declares the field `date-time`, so anything else here
         // makes a Go client refuse to parse the whole repository.

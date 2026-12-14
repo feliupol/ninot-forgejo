@@ -30,6 +30,7 @@ let token = alice.create_token(&["write:repository"])?;
   starts from the default branch. Its optional `executable` flag sets or clears the
   Git executable bit; omitting it preserves Git's file-mode behavior.
   `Repository.create_branch` can choose a different starting ref.
+- Migration records an empty local repository and its source metadata without contacting the remote. Forks copy local Git contents. Push mirrors retain their configuration without credentials; sync does not contact a remote.
 - Status writes append history. Combined status reads keep the latest entry per
   context and apply Forgejo's priority ordering.
 - Branch comparisons use Git ancestry and include changed files. PR lists filter

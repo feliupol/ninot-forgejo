@@ -20,7 +20,7 @@ pub use comment::Comment;
 pub use hook::{Delivery, Hook};
 pub use issue::{Issue, NewIssue, Status, Tracker, author_or_writer};
 pub use label::{Label, NewLabel};
-pub use repo::{Permission, Repo};
+pub use repo::{Permission, PushMirror, Repo};
 pub use user::User;
 
 pub use crate::time::now;

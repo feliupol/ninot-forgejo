@@ -260,6 +260,9 @@ impl Handler for ops::RepoEdit {
             repo.set_default_branch(branch)
                 .map_err(|error| ApiResponse::error(500, &error.to_string()))?;
         }
+        if let Some(interval) = body.mirror_interval {
+            repo.mirror_interval = interval;
+        }
         repo.updated_at = now();
         Ok(ApiResponse::ok(rendered(&state, request, &found)))
     }
@@ -283,6 +286,7 @@ struct CreateRepoInput {
 /// Repository update fields, with a presence-aware description patch.
 #[derive(serde::Deserialize)]
 struct RepoEditInput {
+    mirror_interval: Option<String>,
     /// New repository name.
     name: Option<String>,
     /// Whether the repository is private.
@@ -305,5 +309,247 @@ impl Handler for ops::RepoDelete {
             let _ = std::fs::remove_dir_all(repo.git_dir);
         }
         Ok(ApiResponse::no_content())
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct MigrateInput {
+    clone_addr: String,
+    repo_name: String,
+    repo_owner: Option<String>,
+    private: Option<bool>,
+    mirror: Option<bool>,
+    mirror_interval: Option<String>,
+    description: Option<String>,
+}
+
+impl Handler for ops::RepoMigrate {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        let login = request.require_scope("write:repository")?.login.clone();
+        let body: MigrateInput = request.json_as()?;
+        let owner = body
+            .repo_owner
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&login);
+        if !owner.eq_ignore_ascii_case(&login)
+            || !parse::repository_name(&body.repo_name)
+            || body.clone_addr.is_empty()
+        {
+            return Err(ApiResponse::error(422, "invalid migration destination"));
+        }
+        let (git_dir, branch) = {
+            let mut state = lock(state);
+            state
+                .create_repo(
+                    owner,
+                    &body.repo_name,
+                    body.private.unwrap_or(false),
+                    body.description,
+                    DEFAULT_BRANCH,
+                )
+                .map_err(|message| ApiResponse::error(409, &message))?;
+            let repo = state
+                .user_mut(owner)
+                .unwrap()
+                .repo_mut(&body.repo_name)
+                .unwrap();
+            repo.mirror = body.mirror.unwrap_or(false);
+            repo.mirror_interval = body.mirror_interval.unwrap_or_default();
+            repo.original_url = safe_address(&body.clone_addr);
+            (repo.git_dir.clone(), repo.default_branch.clone())
+        };
+        init_storage(state, owner, &body.repo_name, &git_dir, &branch, false)
+            .map_err(|error| ApiResponse::error(500, &error.to_string()))?;
+        let state = lock(state);
+        let user = state.user(owner).unwrap();
+        let repo = user.repo(&body.repo_name).unwrap();
+        Ok(ApiResponse::json(
+            201,
+            render::repo(request, user, repo, Permission::ADMIN, repo.is_empty()),
+        ))
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct ForkInput {
+    name: Option<String>,
+    organization: Option<String>,
+}
+
+impl Handler for ops::CreateFork {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        let login = request.require_scope("write:repository")?.login.clone();
+        let body: ForkInput = request.json_as()?;
+        if body.organization.as_deref().is_some_and(|s| !s.is_empty()) {
+            return Err(ApiResponse::error(422, "organizations are not supported"));
+        }
+        let (name, source, target, branch) = {
+            let mut state = lock(state);
+            let found = find_repo(&state, request)?;
+            let source = state.user(&found.owner).unwrap().repo(&found.name).unwrap();
+            let name = body
+                .name
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| source.name.clone());
+            if !parse::repository_name(&name) {
+                return Err(ApiResponse::error(422, "invalid repository name"));
+            }
+            let (id, path, branch, private, description) = (
+                source.id,
+                source.git_dir.clone(),
+                source.default_branch.clone(),
+                source.private,
+                source.description.clone(),
+            );
+            state
+                .create_repo(&login, &name, private, description, &branch)
+                .map_err(|message| ApiResponse::error(409, &message))?;
+            let repo = state.user_mut(&login).unwrap().repo_mut(&name).unwrap();
+            repo.fork_parent = Some(id);
+            (name, path, repo.git_dir.clone(), branch)
+        };
+        let result = std::process::Command::new("git")
+            .arg("clone")
+            .arg("--bare")
+            .arg(&source)
+            .arg(&target)
+            .output();
+        if !result.is_ok_and(|output| output.status.success()) {
+            lock(state).delete_repo(&login, &name);
+            let _ = std::fs::remove_dir_all(&target);
+            return Err(ApiResponse::error(500, "could not copy fork"));
+        }
+        let state = lock(state);
+        let user = state.user(&login).unwrap();
+        let repo = user.repo(&name).unwrap();
+        let _ = branch;
+        Ok(ApiResponse::json(
+            202,
+            render::repo(request, user, repo, Permission::ADMIN, repo.is_empty()),
+        ))
+    }
+}
+
+impl Handler for ops::ListForks {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        request.require_scope("read:repository")?;
+        let state = lock(state);
+        let found = find_repo(&state, request)?;
+        let id = state
+            .user(&found.owner)
+            .unwrap()
+            .repo(&found.name)
+            .unwrap()
+            .id;
+        let mut items = Vec::new();
+        for user in state.users() {
+            for repo in user
+                .repos
+                .values()
+                .filter(|repo| repo.fork_parent == Some(id))
+            {
+                if let Some(permission) =
+                    state.permission(request.caller.as_ref(), &user.login, &repo.name)
+                {
+                    items.push(render::repo(
+                        request,
+                        user,
+                        repo,
+                        permission,
+                        repo.is_empty(),
+                    ));
+                }
+            }
+        }
+        Ok(paginate(request, items))
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct MirrorInput {
+    remote_address: String,
+    interval: Option<String>,
+    branch_filter: Option<String>,
+    sync_on_commit: Option<bool>,
+}
+
+fn safe_address(address: &str) -> String {
+    if let Ok(mut url) = url::Url::parse(address) {
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
+        url.to_string()
+    } else {
+        address.to_owned()
+    }
+}
+
+impl Handler for ops::RepoListPushMirrors {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        request.require_scope("read:repository")?;
+        let state = lock(state);
+        let found = find_admin_repo(&state, request)?;
+        let repo = state.user(&found.owner).unwrap().repo(&found.name).unwrap();
+        Ok(paginate(request, repo.push_mirrors.clone()))
+    }
+}
+
+impl Handler for ops::RepoAddPushMirror {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        request.require_scope("write:repository")?;
+        let body: MirrorInput = request.json_as()?;
+        if body.remote_address.is_empty() {
+            return Err(ApiResponse::error(400, "remote address is required"));
+        }
+        let mut state = lock(state);
+        let found = find_admin_repo(&state, request)?;
+        let repo = state
+            .user_mut(&found.owner)
+            .unwrap()
+            .repo_mut(&found.name)
+            .unwrap();
+        let mirror = crate::state::PushMirror {
+            remote_name: format!("remote_mirror_{}", repo.next_mirror),
+            remote_address: safe_address(&body.remote_address),
+            repo_name: format!("{}/{}", found.owner, found.name),
+            interval: body.interval.unwrap_or_default(),
+            branch_filter: body.branch_filter.unwrap_or_default(),
+            sync_on_commit: body.sync_on_commit.unwrap_or(false),
+            created: now(),
+            last_update: crate::time::unset(),
+            last_error: String::new(),
+            public_key: String::new(),
+        };
+        repo.next_mirror += 1;
+        repo.push_mirrors.push(mirror.clone());
+        Ok(ApiResponse::ok(mirror))
+    }
+}
+
+impl Handler for ops::RepoDeletePushMirror {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        request.require_scope("write:repository")?;
+        let mut state = lock(state);
+        let found = find_admin_repo(&state, request)?;
+        let repo = state
+            .user_mut(&found.owner)
+            .unwrap()
+            .repo_mut(&found.name)
+            .unwrap();
+        let index = repo
+            .push_mirrors
+            .iter()
+            .position(|mirror| mirror.remote_name == request.param("name"))
+            .ok_or_else(ApiResponse::not_found)?;
+        repo.push_mirrors.remove(index);
+        Ok(ApiResponse::no_content())
+    }
+}
+
+impl Handler for ops::RepoPushMirrorSync {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        request.require_scope("write:repository")?;
+        find_admin_repo(&lock(state), request)?;
+        Ok(ApiResponse::ok_empty())
     }
 }

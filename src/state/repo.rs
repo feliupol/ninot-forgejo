@@ -14,6 +14,13 @@ pub struct Repo {
     pub name: String,
     pub description: Option<String>,
     pub private: bool,
+    /// Migration and fork metadata.
+    pub mirror: bool,
+    pub mirror_interval: String,
+    pub original_url: String,
+    pub fork_parent: Option<u64>,
+    pub push_mirrors: Vec<PushMirror>,
+    pub next_mirror: u64,
     pub default_branch: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
@@ -36,6 +43,21 @@ pub struct Repo {
     pub workflow_dispatches: VecDeque<super::WorkflowDispatch>,
     /// Repository default used when scheduling a pull-request merge.
     pub delete_branch_after_merge: bool,
+}
+
+/// Persisted push mirror configuration without credentials.
+#[derive(Clone, serde::Serialize)]
+pub struct PushMirror {
+    pub remote_name: String,
+    pub remote_address: String,
+    pub repo_name: String,
+    pub interval: String,
+    pub branch_filter: String,
+    pub sync_on_commit: bool,
+    pub created: Timestamp,
+    pub last_update: Timestamp,
+    pub last_error: String,
+    pub public_key: String,
 }
 
 impl Repo {
@@ -111,6 +133,12 @@ impl State {
                 name: name.to_owned(),
                 description,
                 private,
+                mirror: false,
+                mirror_interval: String::new(),
+                original_url: String::new(),
+                fork_parent: None,
+                push_mirrors: Vec::new(),
+                next_mirror: 0,
                 default_branch: default_branch.to_owned(),
                 created_at: created,
                 updated_at: created,
