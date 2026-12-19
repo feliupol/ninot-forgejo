@@ -26,6 +26,10 @@ let token = alice.create_token(&["write:repository"])?;
 
 - `Server.create_user` and `User.create_repository` return handles for those resources;
   `Server.user` and `Server.repository` look up resources created through HTTP.
+- `Server.create_organization` returns an organization with the same
+  `create_repository` options as a user. With `read:repository`, clients can list
+  visible repositories at `GET /orgs/{org}/repos` and `GET /users/{username}/repos`.
+  Both accept `limit` and `page` and return `Link` headers for multi-page results.
 - `Repository.commit_file` makes a real Git commit and advances the branch. A missing branch
   starts from the default branch. Its optional `executable` flag sets or clears the
   Git executable bit; omitting it preserves Git's file-mode behavior.

@@ -1,6 +1,14 @@
 """Direct fixture interface for a real loopback Forgejo service."""
 
-from ._native import ActionRun, PullRequest, Repository, ScheduledMergeInfo, Server, User
+from ._native import (
+    ActionRun,
+    Organization,
+    PullRequest,
+    Repository,
+    ScheduledMergeInfo,
+    Server,
+    User,
+)
 from .models import (
     ActionJobSeed,
     ActionRunSeed,
@@ -21,6 +29,7 @@ __all__ = [
     "ActionTaskSeed",
     "CommitStatusSeed",
     "CommitStatusState",
+    "Organization",
     "ProfileHit",
     "PullRequest",
     "Repository",

@@ -5,10 +5,17 @@ use std::collections::BTreeMap;
 use super::Repo;
 use jiff::Timestamp;
 
-/// A user of the fake. Forgejo's operations the fake serves have no organizations, so every
-/// owner of a repository is a user.
+/// Users and organizations share a case-insensitive namespace.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum OwnerKind {
+    User,
+    Organization,
+}
+
+/// A Forgejo account that can own repositories.
 pub struct User {
     pub id: u64,
+    pub kind: OwnerKind,
     pub login: String,
     /// Name to show beside the login; empty, as the fake never sets one.
     pub full_name: String,

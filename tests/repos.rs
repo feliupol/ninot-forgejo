@@ -77,6 +77,69 @@ fn create_get_list_and_delete_a_repository() {
 }
 
 #[test]
+fn owner_lists_page_only_visible_repositories() {
+    let server = Server::start().unwrap();
+    let alice = server.create_user("Alice");
+    let org = server.create_organization("Tools").unwrap();
+    for (name, private) in [("alpha", false), ("hidden", true), ("omega", false)] {
+        alice
+            .create_repository(name, private, "main", false)
+            .unwrap();
+        org.create_repository(name, private, "main", false).unwrap();
+    }
+    let token = server
+        .create_user("bob")
+        .create_token(&["read:repository"])
+        .unwrap();
+    let reader = Api::new(&server, Some(&token));
+    for (path, owner) in [
+        ("/users/alice/repos", "Alice"),
+        ("/orgs/tools/repos", "Tools"),
+    ] {
+        let first = reader.get(&format!("{path}?limit=1"));
+        assert_eq!(first.status, 200);
+        assert_eq!(first.header("x-total-count"), Some("2"));
+        assert_eq!(first.body.as_array().unwrap().len(), 1);
+        assert_eq!(first.body[0]["full_name"], format!("{owner}/alpha"));
+        assert_eq!(first.body[0]["permissions"]["push"], false);
+        let link = first.header("link").unwrap();
+        assert!(
+            link.contains(&format!("{path}?limit=1&page=2>; rel=\"next\"")),
+            "{link}"
+        );
+
+        let last = reader.get(&format!("{path}?limit=1&page=2"));
+        assert_eq!(last.body[0]["full_name"], format!("{owner}/omega"));
+        let link = last.header("link").unwrap();
+        assert!(link.contains("page=1>; rel=\"prev\""), "{link}");
+        assert!(!link.contains("rel=\"next\""), "{link}");
+
+        let all = Api::admin(&server).get(path);
+        assert_eq!(all.header("x-total-count"), Some("3"));
+        assert_eq!(all.body[1]["private"], true);
+    }
+}
+
+#[test]
+fn owner_lists_distinguish_empty_missing_and_wrong_kind() {
+    let server = Server::start().unwrap();
+    let admin = Api::admin(&server);
+    server.create_organization("team").unwrap();
+    assert_eq!(admin.get("/orgs/team/repos").body, json!([]));
+    assert_eq!(admin.get("/orgs/unknown/repos").status, 404);
+    assert_eq!(admin.get("/users/unknown/repos").status, 404);
+    assert_eq!(admin.get("/users/team/repos").status, 404);
+    assert_eq!(admin.get("/orgs/admin/repos").status, 404);
+    assert!(server.create_organization("Admin").is_err());
+    assert!(
+        server
+            .create_user("Team")
+            .create_token(&["read:repository"])
+            .is_err()
+    );
+}
+
+#[test]
 fn renamed_repository_api_paths_redirect_and_preserve_the_query() {
     let server = Server::start().unwrap();
     let admin = Api::admin(&server);

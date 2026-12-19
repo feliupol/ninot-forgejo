@@ -79,6 +79,8 @@ registry![
     ops::UserGetCurrent,
     ops::CreateCurrentUserRepo,
     ops::UserCurrentListRepos,
+    ops::UserListRepos,
+    ops::OrgListRepos,
     ops::RepoMigrate,
     ops::CreateFork,
     ops::ListForks,

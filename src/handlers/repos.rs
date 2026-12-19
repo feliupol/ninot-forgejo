@@ -9,7 +9,7 @@ use crate::api::{ApiRequest, ApiResponse, ApiResult, PatchField, paginate};
 use crate::operation::ops;
 use crate::parse;
 use crate::render;
-use crate::state::{Permission, State, lock, now};
+use crate::state::{OwnerKind, Permission, State, lock, now};
 use crate::types;
 use ninot_common::git;
 
@@ -191,19 +191,56 @@ impl Handler for ops::CreateCurrentUserRepo {
 
 impl Handler for ops::UserCurrentListRepos {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        let login = request.require_scope("read:repository")?.login.clone();
-        let state = lock(state);
-        let user = state.user(&login).ok_or_else(ApiResponse::not_found)?;
-        let items = user
-            .repos
-            .values()
-            .map(|repo| {
-                let empty = repo.is_empty();
-                render::repo(request, user, repo, Permission::ADMIN, empty)
-            })
-            .collect();
-        Ok(paginate(request, items))
+        let caller = request.require_caller()?;
+        list_repos(state, request, &caller.login, OwnerKind::User)
     }
+}
+
+impl Handler for ops::UserListRepos {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        list_repos(state, request, request.param("username"), OwnerKind::User)
+    }
+}
+
+impl Handler for ops::OrgListRepos {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        list_repos(
+            state,
+            request,
+            request.param("org"),
+            OwnerKind::Organization,
+        )
+    }
+}
+
+/// Filter before pagination so hidden repositories do not affect counts or links.
+fn list_repos(
+    state: &Mutex<State>,
+    request: &ApiRequest,
+    login: &str,
+    kind: OwnerKind,
+) -> ApiResult {
+    let caller = request.require_scope("read:repository")?;
+    let state = lock(state);
+    let owner = state
+        .user(login)
+        .filter(|user| user.kind == kind)
+        .ok_or_else(ApiResponse::not_found)?;
+    let items = owner
+        .repos
+        .values()
+        .filter_map(|repo| {
+            let permission = state.permission(Some(caller), &owner.login, &repo.name)?;
+            Some(render::repo(
+                request,
+                owner,
+                repo,
+                permission,
+                repo.is_empty(),
+            ))
+        })
+        .collect();
+    Ok(paginate(request, items))
 }
 
 impl Handler for ops::RepoGet {

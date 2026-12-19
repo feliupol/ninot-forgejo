@@ -8,6 +8,22 @@ import httpx
 from ninot_forgejo import Server
 
 
+def test_organization_repositories_share_fixture_and_http_state() -> None:
+    with Server() as server:
+        org = server.create_organization("tools")
+        repo = org.create_repository("cli", private=True, default_branch="trunk")
+        response = httpx.get(
+            f"{server.api_url}/orgs/tools/repos",
+            headers={"Authorization": f"token {server.admin_token}"},
+        )
+        assert response.status_code == 200, response.text
+        [listed] = response.json()
+        assert listed["owner"]["login"] == repo.owner == "tools"
+        assert listed["name"] == repo.name == "cli"
+        assert listed["default_branch"] == "trunk"
+        assert listed["private"] is True
+
+
 def test_compare_status_and_squash_merge() -> None:
     with Server() as server:
         repository = server.create_user("pol").create_repository("app", private=True)

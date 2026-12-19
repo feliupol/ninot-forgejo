@@ -21,7 +21,7 @@ pub use hook::{Delivery, Hook};
 pub use issue::{Issue, NewIssue, Status, Tracker, author_or_writer};
 pub use label::{Label, NewLabel};
 pub use repo::{Permission, PushMirror, Repo};
-pub use user::User;
+pub use user::{OwnerKind, User};
 
 pub use crate::time::now;
 
@@ -122,6 +122,11 @@ impl State {
 
     /// Adds a user; an existing login is left unchanged.
     pub fn add_user(&mut self, login: &str) -> &mut User {
+        self.add_owner(login, OwnerKind::User)
+    }
+
+    /// A login keeps its original kind and spelling.
+    fn add_owner(&mut self, login: &str, kind: OwnerKind) -> &mut User {
         let key = login.to_lowercase();
         if !self.users.contains_key(&key) {
             let id = self.next_id();
@@ -129,6 +134,7 @@ impl State {
                 key.clone(),
                 User {
                     id,
+                    kind,
                     login: login.to_owned(),
                     full_name: String::new(),
                     email: String::new(),
@@ -140,7 +146,13 @@ impl State {
                 },
             );
         }
-        self.users.get_mut(&key).unwrap()
+        self.users.get_mut(&key).expect("the owner exists")
+    }
+
+    /// Returns the organization, reserving its login unless a user owns it.
+    pub fn add_organization(&mut self, login: &str) -> Option<&User> {
+        let owner = self.add_owner(login, OwnerKind::Organization);
+        (owner.kind == OwnerKind::Organization).then_some(owner)
     }
 
     /// Adds a user who administers every repository, as the fake's `admin` does.
@@ -150,11 +162,11 @@ impl State {
         user
     }
 
-    /// Issues a token acting as `login`, which must be an existing user.
-    pub fn add_token(&mut self, login: &str, scopes: &[&str]) -> String {
+    /// Only individual users can authenticate with a token.
+    pub fn add_token(&mut self, login: &str, scopes: &[&str]) -> Option<String> {
         let login = self
             .user(login)
-            .unwrap_or_else(|| panic!("no user {login}"))
+            .filter(|user| user.kind == OwnerKind::User)?
             .login
             .clone();
         let token = ninot_common::token::new_token(crate::server::TOKEN_PREFIX);
@@ -165,7 +177,7 @@ impl State {
                 scopes: scopes.iter().map(|scope| (*scope).to_owned()).collect(),
             },
         );
-        token
+        Some(token)
     }
 
     pub fn user(&self, login: &str) -> Option<&User> {

@@ -23,7 +23,7 @@ use crate::handlers;
 use crate::operation::{Method, OPERATIONS};
 use crate::parse;
 use crate::router::Router;
-use crate::state::{State, WorkflowDispatch, lock, now};
+use crate::state::{OwnerKind, State, WorkflowDispatch, lock, now};
 use crate::webhooks;
 
 /// Prefix of a fake's tokens, which Forgejo spells `fjo_`.
@@ -103,6 +103,9 @@ pub struct User {
     url: String,
     login: String,
 }
+
+/// An organization can own repositories without acting as a user.
+pub struct Organization(User);
 
 /// A fixture handle for a repository in the running service.
 #[derive(Clone)]
@@ -359,12 +362,31 @@ impl Server {
         }
     }
 
+    /// Creates or reopens an organization fixture.
+    ///
+    /// # Errors
+    /// Returns `AlreadyExists` if a user owns this login.
+    pub fn create_organization(&self, login: &str) -> io::Result<Organization> {
+        let mut state = lock(&self.app.state);
+        let owner = state.add_organization(login).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::AlreadyExists, "login belongs to a user")
+        })?;
+        Ok(Organization(User {
+            app: Arc::downgrade(&self.app),
+            url: self.url().to_owned(),
+            login: owner.login.clone(),
+        }))
+    }
+
     /// Looks up an existing user fixture.
     ///
     /// # Errors
     /// Returns `NotFound` when the user does not exist.
     pub fn user(&self, login: &str) -> io::Result<User> {
-        if lock(&self.app.state).user(login).is_none() {
+        if lock(&self.app.state)
+            .user(login)
+            .is_none_or(|user| user.kind != OwnerKind::User)
+        {
             return Err(not_found("user does not exist"));
         }
         Ok(User {
@@ -449,8 +471,13 @@ impl User {
     }
 
     /// Issues a token acting as this user.
+    ///
+    /// # Errors
+    /// Returns `BrokenPipe` after the server stops and `NotFound` for a non-user login.
     pub fn create_token(&self, scopes: &[&str]) -> io::Result<String> {
-        Ok(lock(&self.app()?.state).add_token(&self.login, scopes))
+        lock(&self.app()?.state)
+            .add_token(&self.login, scopes)
+            .ok_or_else(|| not_found("user does not exist"))
     }
 
     /// Creates a repository owned by this user.
@@ -473,6 +500,23 @@ impl User {
             auto_init,
         )?;
         Ok(self.repository_handle(name))
+    }
+}
+
+impl Organization {
+    /// Creates a repository owned by this organization.
+    ///
+    /// # Errors
+    /// Returns invalid names, duplicate repositories or Git initialization failures.
+    pub fn create_repository(
+        &self,
+        name: &str,
+        private: bool,
+        default_branch: &str,
+        auto_init: bool,
+    ) -> io::Result<Repository> {
+        self.0
+            .create_repository(name, private, default_branch, auto_init)
     }
 }
 

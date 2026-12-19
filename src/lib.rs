@@ -28,7 +28,7 @@ pub(crate) mod time;
 pub use handlers::IMPLEMENTED;
 pub use operation::{Method, OPERATIONS, Operation, OperationInfo, ops};
 pub use server::{
-    ActionRun, PullFixture, PullRequest, Repository, ScheduledMergeInfo, Server, User,
+    ActionRun, Organization, PullFixture, PullRequest, Repository, ScheduledMergeInfo, Server, User,
 };
 pub use state::{RequestTrace, RequestTraceHit};
 pub use webhooks::TargetPolicy;

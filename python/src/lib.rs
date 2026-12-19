@@ -1,9 +1,9 @@
 //! Python fixture bindings for the Forgejo protocol server.
 
 use ninot_forgejo::server::{
-    ActionRun as RustActionRun, CommitStatusSeed, PullFixture, PullRequest as RustPullRequest,
-    Repository as RustRepository, ScheduledMergeInfo as RustScheduledMergeInfo,
-    Server as RustServer, User as RustUser,
+    ActionRun as RustActionRun, CommitStatusSeed, Organization as RustOrganization, PullFixture,
+    PullRequest as RustPullRequest, Repository as RustRepository,
+    ScheduledMergeInfo as RustScheduledMergeInfo, Server as RustServer, User as RustUser,
 };
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
@@ -19,6 +19,11 @@ pub struct Server {
 #[pyclass]
 pub struct User {
     inner: RustUser,
+}
+
+#[pyclass]
+pub struct Organization {
+    inner: RustOrganization,
 }
 
 #[pyclass]
@@ -75,6 +80,26 @@ impl User {
     }
 
     /// Creates a repository owned by this user.
+    #[pyo3(signature = (name, private=false, default_branch="main", auto_init=true))]
+    fn create_repository(
+        &self,
+        name: &str,
+        private: bool,
+        default_branch: &str,
+        auto_init: bool,
+    ) -> PyResult<Repository> {
+        Ok(Repository {
+            inner: self
+                .inner
+                .create_repository(name, private, default_branch, auto_init)
+                .map_err(error)?,
+        })
+    }
+}
+
+#[pymethods]
+impl Organization {
+    /// Creates a repository owned by this organization.
     #[pyo3(signature = (name, private=false, default_branch="main", auto_init=true))]
     fn create_repository(
         &self,
@@ -383,6 +408,13 @@ impl Server {
         })
     }
 
+    /// Creates or reopens an organization fixture.
+    fn create_organization(&self, login: &str) -> PyResult<Organization> {
+        Ok(Organization {
+            inner: self.running()?.create_organization(login).map_err(error)?,
+        })
+    }
+
     /// Looks up an existing user fixture.
     fn user(&self, login: &str) -> PyResult<User> {
         Ok(User {
@@ -491,6 +523,7 @@ impl Server {
 fn _native(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_class::<Server>()?;
     module.add_class::<User>()?;
+    module.add_class::<Organization>()?;
     module.add_class::<Repository>()?;
     module.add_class::<PullRequest>()?;
     module.add_class::<ActionRun>()?;
