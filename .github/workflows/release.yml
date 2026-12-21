@@ -48,7 +48,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install stable --profile minimal
-      # The tag must name the committed version; a rerun skips a version crates.io already has.
+      # The tag must name the committed version. crates.io's sparse index decides the rest:
+      # skip a listed version, publish on 404 or an unlisted version, fail on anything else.
       - env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CRATES_IO_TOKEN }}
         run: |
@@ -61,10 +62,24 @@ jobs:
             echo "tag $GITHUB_REF_NAME does not match $name's committed version $committed" >&2
             exit 1
           fi
-          if cargo info "$name@$version" >/dev/null 2>&1; then
-            echo "$name $version is already on crates.io"
-            exit 0
-          fi
+          crate="${name,,}"
+          index_file="$RUNNER_TEMP/crates-io-index"
+          status=$(curl -sS -A "release-workflow" -o "$index_file" -w '%{http_code}' \
+            "https://index.crates.io/${crate:0:2}/${crate:2:2}/$crate")
+          case "$status" in
+            200)
+              listed=$(jq -rs --arg v "$version" 'any(.[]; .vers == $v)' "$index_file")
+              if [ "$listed" = true ]; then
+                echo "$name $version is already on crates.io"
+                exit 0
+              fi
+              ;;
+            404) ;;
+            *)
+              echo "crates.io index returned HTTP $status for $name" >&2
+              exit 1
+              ;;
+          esac
           cargo publish --locked -p "$name"
 
   wheels:
