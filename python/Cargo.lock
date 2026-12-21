@@ -2017,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "ninot-forgejo"
-version = "2026.51.0"
+version = "2026.52.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2047,7 +2047,7 @@ dependencies = [
 
 [[package]]
 name = "ninot-forgejo-python"
-version = "2026.51.0"
+version = "2026.52.0"
 dependencies = [
  "ninot-forgejo",
  "pyo3",
