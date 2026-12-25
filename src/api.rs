@@ -270,13 +270,14 @@ pub fn paginate_into<T, B: Serialize>(
     }
 }
 
-/// The number of items of a page, `limit` as the request asks for it; 0 means the default.
+/// The number of items of a page: `limit` as the request asks for it, at most
+/// [`PAGINATION_MAX`]; a missing or non-positive `limit` means the default.
 fn limit_of(request: &ApiRequest) -> usize {
     request
         .query("limit")
         .and_then(|limit| limit.parse::<usize>().ok())
         .filter(|&limit| limit > 0)
-        .unwrap_or(PAGINATION_DEFAULT)
+        .map_or(PAGINATION_DEFAULT, |limit| limit.min(PAGINATION_MAX))
 }
 
 /// The number of the page the request asks for, counted from one.
@@ -326,8 +327,11 @@ fn page_url(request: &ApiRequest, number: usize) -> String {
     }
 }
 
-/// Page size Forgejo uses when a request does not ask for one.
-pub const PAGINATION_DEFAULT: usize = 50;
+/// Page size Forgejo uses when a request does not ask for one (`API.DEFAULT_PAGING_NUM`).
+pub const PAGINATION_DEFAULT: usize = 30;
+
+/// Largest page Forgejo serves; a larger `limit` is cut to it (`API.MAX_RESPONSE_ITEMS`).
+pub const PAGINATION_MAX: usize = 50;
 
 #[cfg(test)]
 mod tests {
@@ -429,6 +433,9 @@ mod tests {
         assert_eq!(limit_of(&request("limit=0")), PAGINATION_DEFAULT);
         assert_eq!(limit_of(&request("limit=nonsense")), PAGINATION_DEFAULT);
         assert_eq!(limit_of(&request("limit=7")), 7);
+        assert_eq!(limit_of(&request("limit=50")), 50);
+        assert_eq!(limit_of(&request("limit=51")), PAGINATION_MAX);
+        assert_eq!(limit_of(&request("")), PAGINATION_DEFAULT);
         assert_eq!(page_of(&request("page=0")), 1);
         assert_eq!(page_of(&request("page=-3")), 1);
         assert_eq!(page_of(&request("page=4")), 4);

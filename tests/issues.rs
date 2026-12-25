@@ -312,6 +312,34 @@ fn the_issue_list_filters_by_state_and_labels() {
     assert_eq!(admin.get("/repos/admin/tool").body["open_issues_count"], 2);
 }
 
+/// Forgejo pages a list by 30 unless `limit` says otherwise and serves at most 50 per page
+/// (`API.DEFAULT_PAGING_NUM`, `API.MAX_RESPONSE_ITEMS`):
+/// <https://forgejo.org/docs/latest/admin/config-cheat-sheet/#api-api>
+#[test]
+fn the_issue_list_defaults_to_30_per_page_and_serves_at_most_50() {
+    let server = fake("tool");
+    let admin = Api::admin(&server);
+    for number in 1..=61 {
+        create_issue(&admin, json!({ "title": format!("Issue {number}") }));
+    }
+
+    let default = admin.get("/repos/admin/tool/issues");
+    assert_eq!(issue_numbers(&default).len(), 30);
+    assert_eq!(default.header("x-total-count"), Some("61"));
+    let link = default.header("link").unwrap();
+    assert!(link.contains("page=2>; rel=\"next\""), "{link}");
+    assert!(link.contains("page=3>; rel=\"last\""), "{link}");
+
+    let capped = admin.get("/repos/admin/tool/issues?limit=100");
+    assert_eq!(issue_numbers(&capped).len(), 50);
+    assert_eq!(capped.header("x-total-count"), Some("61"));
+    let link = capped.header("link").unwrap();
+    assert!(link.contains("limit=100&page=2>; rel=\"last\""), "{link}");
+
+    let rest = admin.get("/repos/admin/tool/issues?limit=100&page=2");
+    assert_eq!(issue_numbers(&rest), [11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+}
+
 #[test]
 fn the_issue_list_pages_with_total_count_and_link_headers() {
     let server = fake("tool");
