@@ -269,7 +269,11 @@ pub fn comment(
         original_author: String::new(),
         original_author_id: 0,
         body: comment.body.clone(),
-        assets: Vec::new(),
+        assets: comment
+            .attachments
+            .iter()
+            .map(|attachment| attachment_of(request, attachment))
+            .collect(),
         created_at: comment.created_at,
         updated_at: comment.updated_at,
     }
@@ -558,6 +562,91 @@ fn meta(id: &u64, name: &str, owner: &str, full_name: &str) -> types::Repository
     }
 }
 
+/// A branch protection rule as Forgejo lists it. `branch_name` repeats the rule name unless it
+/// is a glob.
+pub fn branch_protection(rule: &crate::state::BranchProtection) -> types::BranchProtection {
+    let seed = &rule.rule;
+    types::BranchProtection {
+        apply_to_admins: seed.apply_to_admins,
+        approvals_whitelist_teams: seed.approvals_whitelist_teams.clone(),
+        approvals_whitelist_username: seed.approvals_whitelist_username.clone(),
+        block_on_official_review_requests: seed.block_on_official_review_requests,
+        block_on_outdated_branch: seed.block_on_outdated_branch,
+        block_on_rejected_reviews: seed.block_on_rejected_reviews,
+        branch_name: if rule.is_plain() {
+            seed.rule_name.clone()
+        } else {
+            String::new()
+        },
+        created_at: rule.created,
+        dismiss_stale_approvals: seed.dismiss_stale_approvals,
+        enable_approvals_whitelist: seed.enable_approvals_whitelist,
+        enable_merge_whitelist: seed.enable_merge_whitelist,
+        enable_push: seed.enable_push,
+        enable_push_whitelist: seed.enable_push_whitelist,
+        enable_status_check: seed.enable_status_check,
+        ignore_stale_approvals: seed.ignore_stale_approvals,
+        merge_whitelist_teams: seed.merge_whitelist_teams.clone(),
+        merge_whitelist_usernames: seed.merge_whitelist_usernames.clone(),
+        protected_file_patterns: seed.protected_file_patterns.clone(),
+        push_whitelist_deploy_keys: seed.push_whitelist_deploy_keys,
+        push_whitelist_teams: seed.push_whitelist_teams.clone(),
+        push_whitelist_usernames: seed.push_whitelist_usernames.clone(),
+        require_signed_commits: seed.require_signed_commits,
+        required_approvals: seed.required_approvals,
+        rule_name: seed.rule_name.clone(),
+        status_check_contexts: seed.status_check_contexts.clone(),
+        unprotected_file_patterns: seed.unprotected_file_patterns.clone(),
+        updated_at: rule.created,
+    }
+}
+
+/// The top of a git tree listing, without its entries.
+pub fn tree(api: &str, sha: &str, page: usize, total: usize) -> types::GitTreeResponse {
+    types::GitTreeResponse {
+        sha: sha.to_owned(),
+        url: format!("{api}/git/trees/{sha}"),
+        tree: None,
+        truncated: false,
+        page: page as i64,
+        total_count: total as i64,
+    }
+}
+
+/// One entry of a git tree listing, linking to its tree or blob.
+pub fn tree_entry(api: &str, entry: &git::TreeEntry) -> types::GitEntry {
+    let url = match entry.kind.as_str() {
+        "tree" => format!("{api}/git/trees/{}", entry.sha),
+        "commit" => String::new(),
+        _ => format!("{api}/git/blobs/{}", entry.sha),
+    };
+    types::GitEntry {
+        path: entry.path.clone(),
+        mode: entry.mode.clone(),
+        type_: entry.kind.clone(),
+        size: entry.size as i64,
+        sha: entry.sha.clone(),
+        url,
+    }
+}
+
+/// An attachment as the attachment operations and a comment's `assets` render it.
+pub fn attachment_of(
+    request: &ApiRequest,
+    attachment: &crate::state::Attachment,
+) -> types::Attachment {
+    types::Attachment {
+        browser_download_url: format!("{}/attachments/{}", request.web_url, attachment.uuid),
+        created_at: attachment.created_at,
+        download_count: 0,
+        id: attachment.id as i64,
+        name: attachment.name.clone(),
+        size: attachment.content.len() as i64,
+        type_: types::AttachmentType::Attachment,
+        uuid: attachment.uuid.clone(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -570,6 +659,7 @@ mod tests {
             query: Vec::new(),
             raw_query: None,
             body: bytes::Bytes::new(),
+            content_type: None,
             caller: None,
             api_url: "http://h/api/v1".to_owned(),
             web_url: "http://h".to_owned(),

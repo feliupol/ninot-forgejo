@@ -244,6 +244,104 @@ def test_runs_filter_by_commit_and_serve_the_logs_of_executed_jobs() -> None:
             assert unexecuted.json()["message"] == "job has not been executed yet"
 
 
+def test_runner_jobs_list_waiting_and_running_jobs_that_a_runner_could_take() -> None:
+    with Server() as server:
+        repository = server.create_user("alice").create_repository("app")
+        run = repository.create_action_run(
+            {},
+            [
+                {"name": "lint", "status": "waiting", "runs_on": ["linux"]},
+                {"name": "build", "status": "blocked", "runs_on": ["linux"]},
+                {"name": "test", "status": "running", "runs_on": ["linux", "gpu"]},
+            ],
+        )
+        run.script_status_frames([["success", "blocked", "running"]])
+        with httpx.Client(
+            base_url=server.api_url,
+            headers={"Authorization": f"token {server.admin_token}"},
+        ) as client:
+            path = "/repos/alice/app/actions/runners/jobs"
+            jobs = client.get(path).json()
+            assert [job["name"] for job in jobs] == ["test", "lint"]
+            assert {job["run_id"] for job in jobs} == {run.id}
+            by_labels = client.get(path, params={"labels": "linux"}).json()
+            assert [job["name"] for job in by_labels] == ["lint"]
+            client.get(f"/repos/alice/app/actions/runs/{run.id}")
+            assert [job["name"] for job in client.get(path).json()] == ["test"]
+            assert client.get(path, params={"labels": "other"}).json() is None
+
+
+def test_branch_protections_list_seeded_rules_for_the_repository_administrator() -> None:
+    with Server() as server:
+        repository = server.create_user("alice").create_repository("app", private=True)
+        with httpx.Client(
+            base_url=server.api_url,
+            headers={"Authorization": f"token {server.admin_token}"},
+        ) as client:
+            path = "/repos/alice/app/branch_protections"
+            assert client.get(path).json() == []
+            repository.create_branch_protection({
+                "rule_name": "main",
+                "required_approvals": 1,
+                "enable_push": False,
+            })
+            [rule] = client.get(path).json()
+            assert rule["rule_name"] == rule["branch_name"] == "main"
+            assert rule["required_approvals"] == 1
+            assert rule["enable_push"] is False
+        reader = server.create_user("bob").create_token(["read:repository"])
+        server.create_user("alice").create_repository("open")
+        denied = httpx.get(
+            f"{server.api_url}/repos/alice/open/branch_protections",
+            headers={"Authorization": f"token {reader}"},
+        )
+        assert denied.status_code == 403
+
+
+def test_one_recursive_tree_request_lists_files_in_nested_directories() -> None:
+    with Server() as server:
+        repository = server.create_user("alice").create_repository("app")
+        for path in ["Cargo.lock", "crates/core/Cargo.lock", "crates/core/src/lib.rs"]:
+            repository.commit_file("main", path, "content\n")
+        with httpx.Client(
+            base_url=server.api_url,
+            headers={"Authorization": f"token {server.admin_token}"},
+        ) as client:
+            tree = client.get("/repos/alice/app/git/trees/main", params={"recursive": "true"})
+            assert tree.status_code == 200, tree.text
+            paths = [entry["path"] for entry in tree.json()["tree"] if entry["type"] == "blob"]
+            assert "crates/core/Cargo.lock" in paths
+            assert "crates/core/src/lib.rs" in paths
+            root = [entry["name"] for entry in client.get("/repos/alice/app/contents").json()]
+            assert "Cargo.lock" in root
+            assert "crates" in root
+            found = client.get("/repos/search", params={"q": "app"}).json()
+            assert [repo["full_name"] for repo in found["data"]] == ["alice/app"]
+
+
+def test_comment_attachments_are_uploaded_listed_and_deleted() -> None:
+    with Server() as server:
+        repository = server.create_user("alice").create_repository("app", private=True)
+        with httpx.Client(
+            base_url=server.api_url,
+            headers={"Authorization": f"token {server.admin_token}"},
+        ) as client:
+            client.post("/repos/alice/app/issues", json={"title": "Preview"})
+            comment = client.post("/repos/alice/app/issues/1/comments", json={"body": "images"})
+            path = f"/repos/alice/app/issues/comments/{comment.json()['id']}/assets"
+            uploaded = client.post(
+                path, params={"name": "after.png"}, files={"attachment": ("x.png", b"png-bytes")}
+            )
+            assert uploaded.status_code == 201, uploaded.text
+            assert uploaded.json()["name"] == "after.png"
+            assert [asset["id"] for asset in client.get(path).json()] == [uploaded.json()["id"]]
+            assert repository.comment_attachments(comment.json()["id"]) == [
+                ("after.png", b"png-bytes")
+            ]
+            assert client.delete(f"{path}/{uploaded.json()['id']}").status_code == 204
+            assert client.get(path).json() == []
+
+
 def test_tls_server_exposes_ca_bundle() -> None:
     with Server(tls=True) as server:
         assert server.url.startswith("https://")

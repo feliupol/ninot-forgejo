@@ -46,6 +46,8 @@ pub struct ApiRequest {
     /// Raw query string, kept intact when Forgejo redirects a renamed repository.
     pub raw_query: Option<String>,
     pub body: bytes::Bytes,
+    /// The `Content-Type` of the request, which a multipart upload needs for its boundary.
+    pub content_type: Option<String>,
     pub caller: Option<Caller>,
     /// Base URL of the API as the client addressed it, such as `http://127.0.0.1:1234/api/v1`.
     pub api_url: String,
@@ -120,6 +122,15 @@ impl ApiRequest {
     /// The authenticated caller, or a 401 response.
     pub fn require_caller(&self) -> Result<&Caller, ApiResponse> {
         self.caller.as_ref().ok_or_else(ApiResponse::unauthorized)
+    }
+
+    /// No caller is fine, as Forgejo lets anyone read what is public; a token still has to hold
+    /// `scope`, else a 403 names it.
+    pub fn optional_scope(&self, scope: &str) -> Result<(), ApiResponse> {
+        if self.caller.is_some() {
+            self.require_scope(scope)?;
+        }
+        Ok(())
     }
 
     /// The caller, or a 401; with a token lacking `scope`, a 403 naming it.
@@ -232,6 +243,16 @@ pub type ApiResult = Result<ApiResponse, ApiResponse>;
 /// One page of `items`, as Forgejo's `page` and `limit` query parameters select, with the
 /// `X-Total-Count` and `Link` headers Forgejo answers a paged list with.
 pub fn paginate<T: Serialize>(request: &ApiRequest, items: Vec<T>) -> ApiResponse {
+    paginate_into(request, items, |page| page)
+}
+
+/// Like [`paginate`], for a list Forgejo wraps in an object: `wrap` makes the body from the
+/// items of the page.
+pub fn paginate_into<T, B: Serialize>(
+    request: &ApiRequest,
+    items: Vec<T>,
+    wrap: impl FnOnce(Vec<T>) -> B,
+) -> ApiResponse {
     let limit = limit_of(request);
     let page = page_of(request);
     let total = items.len();
@@ -240,7 +261,7 @@ pub fn paginate<T: Serialize>(request: &ApiRequest, items: Vec<T>) -> ApiRespons
         .skip((page - 1).saturating_mul(limit))
         .take(limit)
         .collect();
-    let response = ApiResponse::ok(body).with_header("x-total-count", total.to_string());
+    let response = ApiResponse::ok(wrap(body)).with_header("x-total-count", total.to_string());
     let pages = total.div_ceil(limit);
     if pages > 1 {
         response.with_header("link", link(request, page, pages))
@@ -323,6 +344,7 @@ mod tests {
                 .collect(),
             raw_query: (!query.is_empty()).then(|| query.to_owned()),
             body: bytes::Bytes::new(),
+            content_type: None,
             caller: None,
             api_url: "http://h/api/v1".to_owned(),
             web_url: "http://h".to_owned(),

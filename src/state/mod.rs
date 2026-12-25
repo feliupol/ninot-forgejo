@@ -3,6 +3,7 @@
 //! [`State`] and its user lookups live here; each kind of object has its own submodule.
 
 mod action;
+mod branch_protection;
 mod comment;
 mod hook;
 mod issue;
@@ -16,7 +17,10 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 pub(crate) use action::aggregate as aggregate_action_jobs;
 pub use action::{ActionRun, WorkflowDispatch};
-pub use comment::Comment;
+pub use branch_protection::{
+    BranchProtection, BranchProtectionSeed, listed as listed_branch_protections,
+};
+pub use comment::{Attachment, Comment};
 pub use hook::{Delivery, Hook};
 pub use issue::{Issue, NewIssue, Status, Tracker, author_or_writer};
 pub use label::{Label, NewLabel};

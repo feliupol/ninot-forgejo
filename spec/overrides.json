@@ -26,6 +26,38 @@
         "url"
       ]
     },
+    "BranchProtection": {
+      "reason": "Forgejo sends every field of a branch protection, empty lists and false flags included; the spec omits them as optional.",
+      "required": [
+        "apply_to_admins",
+        "approvals_whitelist_teams",
+        "approvals_whitelist_username",
+        "block_on_official_review_requests",
+        "block_on_outdated_branch",
+        "block_on_rejected_reviews",
+        "branch_name",
+        "created_at",
+        "dismiss_stale_approvals",
+        "enable_approvals_whitelist",
+        "enable_merge_whitelist",
+        "enable_push",
+        "enable_push_whitelist",
+        "enable_status_check",
+        "ignore_stale_approvals",
+        "merge_whitelist_teams",
+        "merge_whitelist_usernames",
+        "protected_file_patterns",
+        "push_whitelist_deploy_keys",
+        "push_whitelist_teams",
+        "push_whitelist_usernames",
+        "require_signed_commits",
+        "required_approvals",
+        "rule_name",
+        "status_check_contexts",
+        "unprotected_file_patterns",
+        "updated_at"
+      ]
+    },
     "Branch": {
       "reason": "The fake answers the branch operations with every field the spec declares, and with its own `commit` object: the spec's PayloadCommit renders an author as a PayloadUser with a username, while a branch listing has always named the git signature that made the commit, date and all.",
       "required": [
@@ -62,6 +94,19 @@
           "x-go-name": "BlobURL"
         }
       }
+    },
+    "GitTreeResponse": {
+      "reason": "Forgejo sends every field of a tree listing; a page past the end has a `null` tree.",
+      "required": ["page", "sha", "total_count", "tree", "truncated", "url"],
+      "nullable": ["tree"]
+    },
+    "GitEntry": {
+      "reason": "Forgejo sends every field of a tree entry.",
+      "required": ["mode", "path", "sha", "size", "type", "url"]
+    },
+    "SearchResults": {
+      "reason": "Forgejo sends both fields of a repository search.",
+      "required": ["data", "ok"]
     },
     "Comment": {
       "reason": "The comment operations return every field the spec declares, `user` included, so the generated struct carries them all rather than an `Option` per field that serde would leave out when empty.",
@@ -468,6 +513,10 @@
         "website"
       ]
     },
+    "Attachment": {
+      "reason": "Forgejo sends every field of an attachment.",
+      "required": ["browser_download_url", "created_at", "download_count", "id", "name", "size", "type", "uuid"]
+    },
     "Compare": {
       "reason": "Compare always returns commits and files arrays, including an empty comparison.",
       "required": [
@@ -489,6 +538,16 @@
       "required": [
         "workflow_runs"
       ]
+    },
+    "ActionRunJob": {
+      "reason": "Forgejo 17 links every job to its page, which the pinned description predates.",
+      "properties": {
+        "html_url": {
+          "description": "the web URL of the job",
+          "type": "string",
+          "x-go-name": "HTMLURL"
+        }
+      }
     },
     "ListActionRunResponse": {
       "reason": "The workflow run listing always includes workflow_runs, including when empty.",

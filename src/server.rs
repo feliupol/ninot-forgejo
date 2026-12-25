@@ -1,5 +1,6 @@
 //! The HTTP server and its lifecycle.
 
+pub use crate::state::BranchProtectionSeed;
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::net::SocketAddr;
@@ -899,6 +900,58 @@ impl Repository {
         Ok(id)
     }
 
+    /// The name and bytes of each file attached to comment `comment`, oldest first.
+    pub fn comment_attachments(&self, comment: u64) -> io::Result<Vec<(String, Vec<u8>)>> {
+        let app = self.app()?;
+        let state = lock(&app.state);
+        let repo = state
+            .user(&self.owner)
+            .and_then(|user| user.repo(&self.name))
+            .ok_or_else(|| not_found("repository does not exist"))?;
+        let comment = repo
+            .tracker
+            .comment(comment)
+            .ok_or_else(|| not_found("comment does not exist"))?;
+        Ok(comment
+            .attachments
+            .iter()
+            .map(|attachment| (attachment.name.clone(), attachment.content.clone()))
+            .collect())
+    }
+
+    /// Seeds a branch protection rule. Fails when the rule has no name or the name is taken,
+    /// as Forgejo allows one rule per name.
+    pub fn create_branch_protection(&self, rule: BranchProtectionSeed) -> io::Result<()> {
+        if rule.rule_name.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "a branch protection needs a rule_name",
+            ));
+        }
+        let app = self.app()?;
+        let mut state = lock(&app.state);
+        let repo = state
+            .user_mut(&self.owner)
+            .and_then(|user| user.repo_mut(&self.name))
+            .ok_or_else(|| not_found("repository does not exist"))?;
+        if repo
+            .branch_protections
+            .iter()
+            .any(|existing| existing.rule.rule_name == rule.rule_name)
+        {
+            return Err(io::Error::new(
+                io::ErrorKind::AlreadyExists,
+                "a branch protection with this rule_name exists",
+            ));
+        }
+        repo.branch_protections
+            .push(crate::state::BranchProtection {
+                rule,
+                created: now(),
+            });
+        Ok(())
+    }
+
     /// Advances scheduled merges whose latest checks are successful or skipped.
     pub fn advance(&self) -> io::Result<usize> {
         advance(&self.app()?, &self.url, &self.owner, &self.name)
@@ -1171,6 +1224,7 @@ fn advance(app: &Arc<App>, url: &str, owner: &str, name: &str) -> io::Result<usi
             query: Vec::new(),
             raw_query: None,
             body: body.into(),
+            content_type: None,
             caller: Some(Caller {
                 login: merge.caller,
                 scopes: vec!["write:repository".to_owned()],
@@ -1305,6 +1359,11 @@ impl App {
                 .unwrap_or_default(),
             raw_query: parts.uri.query().map(str::to_owned),
             body,
+            content_type: parts
+                .headers
+                .get(http::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .map(str::to_owned),
             caller,
             api_url,
             web_url,
@@ -1417,6 +1476,7 @@ impl App {
                 query: Vec::new(),
                 raw_query: None,
                 body: bytes::Bytes::new(),
+                content_type: None,
                 caller,
                 api_url: api_url.to_owned(),
                 web_url: web_url.to_owned(),

@@ -179,6 +179,31 @@ impl Repository {
         self.inner.create_commit_status(seed).map_err(error)
     }
 
+    /// The name and bytes of each file attached to a comment, oldest first.
+    fn comment_attachments<'py>(
+        &self,
+        py: Python<'py>,
+        comment: u64,
+    ) -> PyResult<Vec<(String, Bound<'py, PyBytes>)>> {
+        Ok(self
+            .inner
+            .comment_attachments(comment)
+            .map_err(error)?
+            .into_iter()
+            .map(|(name, content)| (name, PyBytes::new(py, &content)))
+            .collect())
+    }
+
+    /// Seeds a branch protection rule from typed fields.
+    fn create_branch_protection(&self, py: Python<'_>, rule: &Bound<'_, PyAny>) -> PyResult<()> {
+        let json = PyModule::import(py, "json")?
+            .call_method1("dumps", (rule,))?
+            .extract::<String>()?;
+        let rule = serde_json::from_str(&json)
+            .map_err(|error| pyo3::exceptions::PyValueError::new_err(error.to_string()))?;
+        self.inner.create_branch_protection(rule).map_err(error)
+    }
+
     /// Looks up an existing pull request by service index.
     fn pull_request(&self, index: u64) -> PyResult<PullRequest> {
         Ok(PullRequest {

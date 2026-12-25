@@ -15,6 +15,7 @@ pub(crate) const BOT: git::Bot = git::Bot {
 };
 
 mod actions;
+mod attachments;
 mod comments;
 mod git_data;
 mod hooks;
@@ -70,6 +71,11 @@ registry![
     ops::ListActionRuns,
     ops::ActionRun,
     ops::ListActionRunJobs,
+    ops::RepoSearchRunJobs,
+    ops::UserSearchRunJobs,
+    ops::OrgSearchRunJobs,
+    ops::AdminGetActionRunJobs,
+    ops::AdminSearchRunJobs,
     ops::RepoGetActionJobLogs,
     ops::CancelActionRun,
     ops::DispatchWorkflow,
@@ -88,14 +94,18 @@ registry![
     ops::RepoAddPushMirror,
     ops::RepoDeletePushMirror,
     ops::RepoPushMirrorSync,
+    ops::RepoSearch,
     ops::RepoGet,
     ops::RepoListTopics,
     ops::RepoEdit,
     ops::RepoDelete,
     ops::RepoListBranches,
+    ops::RepoListBranchProtection,
     ops::RepoGetBranch,
     ops::RepoCreateBranch,
     ops::RepoGetContents,
+    ops::RepoGetContentsList,
+    ops::GetTree,
     ops::RepoGetRawFile,
     ops::RepoCreateFile,
     ops::RepoCompareDiff,
@@ -121,6 +131,9 @@ registry![
     ops::IssueGetCommentsAndTimeline,
     ops::IssueCreateComment,
     ops::IssueGetRepoComments,
+    ops::IssueListIssueCommentAttachments,
+    ops::IssueCreateIssueCommentAttachment,
+    ops::IssueDeleteIssueCommentAttachment,
     ops::IssueGetComment,
     ops::IssueEditComment,
     ops::IssueDeleteComment,

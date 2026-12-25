@@ -2,6 +2,8 @@
 
 from typing import Literal, TypedDict
 
+from typing_extensions import Required
+
 TimelineEventKind = Literal["pull_scheduled_merge", "pull_push", "pull_cancel_scheduled_merge"]
 CommitStatusState = Literal["pending", "success", "error", "failure", "warning", "skipped"]
 
@@ -71,6 +73,35 @@ class ActionJobSeed(TypedDict, total=False):
     name: str
     status: str
     runs_on: list[str]
+
+
+class BranchProtectionSeed(TypedDict, total=False):
+    """Fields accepted when seeding a branch protection rule; `rule_name` is required."""
+
+    rule_name: Required[str]
+    enable_push: bool
+    enable_push_whitelist: bool
+    push_whitelist_usernames: list[str]
+    push_whitelist_teams: list[str]
+    push_whitelist_deploy_keys: bool
+    enable_merge_whitelist: bool
+    merge_whitelist_usernames: list[str]
+    merge_whitelist_teams: list[str]
+    enable_status_check: bool
+    status_check_contexts: list[str]
+    required_approvals: int
+    enable_approvals_whitelist: bool
+    approvals_whitelist_username: list[str]
+    approvals_whitelist_teams: list[str]
+    block_on_rejected_reviews: bool
+    block_on_official_review_requests: bool
+    block_on_outdated_branch: bool
+    dismiss_stale_approvals: bool
+    ignore_stale_approvals: bool
+    require_signed_commits: bool
+    protected_file_patterns: str
+    unprotected_file_patterns: str
+    apply_to_admins: bool
 
 
 class RequestTraceHit(TypedDict):

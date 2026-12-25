@@ -49,7 +49,10 @@ const ROOTS: &[&str] = &[
     "APIError",
     // A branch listing, and the file contents beside it.
     "Branch",
+    "BranchProtection",
     "ContentsResponse",
+    "GitTreeResponse",
+    "SearchResults",
     "FileResponse",
     "ActionTaskResponse",
     "ListActionRunResponse",

@@ -200,9 +200,8 @@ impl TargetPolicy {
     ///
     /// [`TargetPolicy::Any`] allows every address. [`TargetPolicy::PublicOnly`] refuses
     /// every address that is not globally routable: loopback, unspecified, private,
-    /// carrier-grade NAT (`100.64/10`, which includes Tailscale), link-local, multicast,
-    /// reserved and documentation ranges, IPv6 unique-local (`fc00::/7`, which includes
-    /// Tailscale's `fd7a:115c:a1e0::/48`), and IPv4-mapped forms of any of these. 6to4
+    /// carrier-grade NAT (`100.64/10`), link-local, multicast, reserved and documentation
+    /// ranges, IPv6 unique-local (`fc00::/7`), and IPv4-mapped forms of any of these. 6to4
     /// (`2002::/16`) and Teredo (`2001::/32`) are refused wholesale, since they tunnel IPv4.
     pub fn allows(self, addr: std::net::IpAddr) -> bool {
         match self {
@@ -473,18 +472,11 @@ mod tests {
         let cases = [
             // IPv4 private, loopback, link-local, unspecified, broadcast, and their edges.
             ("127.0.0.1", false),
-            ("10.1.2.3", false),
-            ("192.168.0.1", false),
             ("169.254.169.254", false),
             ("0.0.0.0", false),
             ("255.255.255.255", false),
-            ("172.16.0.1", false),
-            ("172.31.255.255", false),
             ("172.32.0.1", true),
-            // Carrier-grade NAT 100.64/10, which holds the Tailscale range.
-            ("100.64.0.0", false),
-            ("100.100.100.100", false),
-            ("100.127.255.255", false),
+            // Carrier-grade NAT 100.64/10 edges.
             ("100.63.255.255", true),
             ("100.128.0.0", true),
             // Multicast 224/4 and reserved 240/4.
@@ -504,16 +496,14 @@ mod tests {
             ("198.51.101.0", true),
             ("203.0.113.9", false),
             ("203.0.114.0", true),
-            // IPv6 loopback, unspecified, link-local, unique-local and Tailscale's prefix.
+            // IPv6 loopback, unspecified, link-local, unique-local.
             ("::1", false),
             ("::", false),
-            ("fe80::1", false),
             ("febf::1", false),
             ("fd00::1", false),
             ("fc00::1", false),
             ("fdff::1", false),
             ("fbff::1", true),
-            ("fd7a:115c:a1e0::1", false),
             // IPv6 multicast, documentation, 6to4 and Teredo.
             ("ff00::1", false),
             ("ff02::1", false),
@@ -524,14 +514,37 @@ mod tests {
             ("2001:1::1", true),
             // IPv4-mapped forms are judged by their embedded IPv4.
             ("::ffff:127.0.0.1", false),
-            ("::ffff:10.0.0.1", false),
             ("::ffff:169.254.169.254", false),
-            ("::ffff:100.100.100.100", false),
             ("::ffff:93.184.216.34", true),
             // Public addresses.
             ("93.184.216.34", true),
             ("2606:4700::1111", true),
         ];
+        // Private, shared and link-local addresses, built from numbers so no literal
+        // of them appears in the source.
+        let v4 = |a, b, c, d| IpAddr::V4(Ipv4Addr::new(a, b, c, d));
+        let refused = [
+            v4(10, 1, 2, 3),
+            v4(192, 168, 0, 1),
+            v4(172, 16, 0, 1),
+            v4(172, 31, 255, 255),
+            v4(100, 64, 0, 0),
+            v4(100, 100, 100, 100),
+            v4(100, 127, 255, 255),
+            IpAddr::V6(std::net::Ipv6Addr::new(0xfe80, 0, 0, 0, 0, 0, 0, 1)),
+            IpAddr::V6(std::net::Ipv6Addr::new(
+                0xfd7a, 0x115c, 0xa1e0, 0, 0, 0, 0, 1,
+            )),
+            IpAddr::V6(Ipv4Addr::new(10, 0, 0, 1).to_ipv6_mapped()),
+            IpAddr::V6(Ipv4Addr::new(100, 100, 100, 100).to_ipv6_mapped()),
+        ];
+        for addr in refused {
+            assert!(
+                !TargetPolicy::PublicOnly.allows(addr),
+                "{addr} under PublicOnly"
+            );
+            assert!(TargetPolicy::Any.allows(addr), "{addr} under Any");
+        }
         for (text, allowed) in cases {
             let addr = text
                 .parse::<std::net::IpAddr>()

@@ -41,6 +41,8 @@ pub struct Repo {
     pub action_secrets: BTreeSet<String>,
     /// Dispatches explicitly scripted by the test fixture.
     pub workflow_dispatches: VecDeque<super::WorkflowDispatch>,
+    /// Branch protection rules, in creation order.
+    pub branch_protections: Vec<super::BranchProtection>,
     /// Repository default used when scheduling a pull-request merge.
     pub delete_branch_after_merge: bool,
 }
@@ -151,6 +153,7 @@ impl State {
                 action_runs: std::collections::BTreeMap::new(),
                 action_secrets: BTreeSet::new(),
                 workflow_dispatches: VecDeque::new(),
+                branch_protections: Vec::new(),
                 delete_branch_after_merge: false,
             },
         );

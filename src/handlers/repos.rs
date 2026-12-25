@@ -590,3 +590,26 @@ impl Handler for ops::RepoPushMirrorSync {
         Ok(ApiResponse::ok_empty())
     }
 }
+
+impl Handler for ops::RepoListBranchProtection {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        let state = lock(state);
+        let found = find_repo(&state, request)?;
+        request.require_scope("read:repository")?;
+        if !found.permission.admin {
+            return Err(ApiResponse::error(
+                403,
+                "user should be an owner or a collaborator with admin write of a repository",
+            ));
+        }
+        let repo = state
+            .user(&found.owner)
+            .and_then(|user| user.repo(&found.name))
+            .expect("a visible repository exists");
+        let rules: Vec<_> = crate::state::listed_branch_protections(&repo.branch_protections)
+            .into_iter()
+            .map(render::branch_protection)
+            .collect();
+        Ok(ApiResponse::ok(rules))
+    }
+}

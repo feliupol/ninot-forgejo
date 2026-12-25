@@ -63,9 +63,30 @@ let token = alice.create_token(&["write:repository"])?;
   `return_run_info` is requested; the seeded run's status frames remain the
   only source of progress. Use `commit_file` to seed any branch a completed job
   would leave behind instead of teaching the fake an application-specific job.
+- `GET /git/trees/{sha}` (recursive or not, with `page` and `per_page`), `GET /contents` (the
+  root listing) and `GET /repos/search` answer from the repository state. A tree lists a
+  commit, tree or reference as Forgejo does, answering 400 for an unknown one and flagging every
+  page of a tree larger than a page as `truncated`. Search matches names, with descriptions
+  under `includeDesc`; topics, stars, teams, templates, archiving and sizes are not modelled, so
+  their filters match nothing and size sorts tie.
+- `runners/jobs` (repository, `/user`, `/orgs/{org}` and `/admin` scopes) lists the `waiting` and
+  `running` jobs of seeded runs, newest first, as Forgejo does: `labels` keeps the jobs whose every
+  `runs_on` label is among those given, and no match answers `null`. Reading it does not advance a
+  run's status frames; reading the run does. Only the repository owner, or an administrator, may
+  search a repository. Organization memberships are not modelled, so only an administrator may
+  search an organization.
 - `Repository.create_action_secret` and `Repository.action_secret_names` seed or inspect Actions secrets
   by name. HTTP PUT/DELETE and list requests use the normal Forgejo protocol;
   secret values are write-only and are never retained in fake state.
+- Issue comments take attachments: upload (the multipart field `attachment`, optionally renamed by
+  `name`), list and delete follow Forgejo's permissions (the comment's author or a repository
+  writer) and its default allowed file types. `Repository.comment_attachments(comment)` returns
+  each file's name and bytes. The `browser_download_url` is not served, and quotas, size limits
+  and archived repositories are not modelled.
+- `Repository.create_branch_protection(rule)` seeds a branch protection rule from typed fields;
+  `GET /branch_protections` lists them as Forgejo does, plain names before globs and then oldest
+  first, to a caller with a token who administers the repository. The list is not paged.
+  Whitelists name users and teams directly, since memberships are not modelled.
 - `start_request_trace()` and `stop_request_trace()` opt into a direct fixture
   capture of every REST request attempt, including rejected and injected-fault
   requests, with method, path, query, and body bytes. The trace omits

@@ -14,6 +14,22 @@ pub struct Comment {
     pub body: String,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+    /// Files attached to the comment, oldest first.
+    pub attachments: Vec<Attachment>,
+}
+
+/// A file attached to a comment.
+pub struct Attachment {
+    /// Identifier of the attachment, unique across every object of the fake.
+    pub id: u64,
+    /// The identifier the attachment is downloaded by.
+    pub uuid: String,
+    /// File name.
+    pub name: String,
+    /// The bytes of the file.
+    pub content: Vec<u8>,
+    /// When the file was attached.
+    pub created_at: Timestamp,
 }
 
 impl Tracker {
@@ -60,6 +76,7 @@ impl Tracker {
                 body: body.to_owned(),
                 created_at: time,
                 updated_at: time,
+                attachments: Vec::new(),
             },
         );
         id

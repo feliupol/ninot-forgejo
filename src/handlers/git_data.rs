@@ -13,6 +13,7 @@ use crate::operation::ops;
 use crate::parse;
 use crate::render;
 use crate::state::{State, lock};
+use crate::types;
 use base64::Engine as _;
 use ninot_common::git::{self, PathContent};
 
@@ -275,32 +276,178 @@ impl Handler for ops::RepoCompareDiff {
     }
 }
 
+/// The contents of `path` at the `ref` of the request, as Forgejo's `GetContentsOrList` answers:
+/// a file, the entries of a directory, or an empty list for a repository without commits.
+fn contents(located: &Located, request: &ApiRequest, path: &str) -> ApiResult {
+    if git::is_empty(&located.git_dir).map_err(internal)? {
+        return Ok(ApiResponse::ok(Vec::<types::ContentsResponse>::new()));
+    }
+    let reference = request
+        .query("ref")
+        .unwrap_or(&located.default_branch)
+        .to_owned();
+    let sha = git::resolve_commit(&located.git_dir, &reference)
+        .map_err(internal)?
+        .ok_or_else(|| {
+            ApiResponse::error(404, &format!("commit does not exist [ref: {reference}]"))
+        })?;
+    let content = if path.trim_matches('/').is_empty() {
+        PathContent::Directory(list_tree(&located.git_dir, &sha, false).map_err(internal)?)
+    } else {
+        git::path_content(&located.git_dir, &sha, path)
+            .map_err(internal)?
+            .ok_or_else(ApiResponse::not_found)?
+    };
+    let (api, html) = (located.api(request), located.html(request));
+    Ok(match content {
+        PathContent::Directory(entries) => {
+            ApiResponse::ok(render::directory(&api, &html, &reference, &entries))
+        }
+        PathContent::File(entry) => {
+            let bytes = git::blob(&located.git_dir, &entry.sha).map_err(internal)?;
+            ApiResponse::ok(render::file(&api, &html, &reference, &entry, &bytes))
+        }
+    })
+}
+
 impl Handler for ops::RepoGetContents {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
         request.require_scope("read:repository")?;
         let located = locate(state, request)?;
-        let reference = request
-            .query("ref")
-            .unwrap_or(&located.default_branch)
-            .to_owned();
-        let sha = git::resolve_commit(&located.git_dir, &reference)
-            .map_err(internal)?
-            .ok_or_else(|| {
-                ApiResponse::error(404, &format!("commit does not exist [ref: {reference}]"))
-            })?;
-        let content = git::path_content(&located.git_dir, &sha, request.param("filepath"))
-            .map_err(internal)?
-            .ok_or_else(ApiResponse::not_found)?;
-        let (api, html) = (located.api(request), located.html(request));
-        Ok(match content {
-            PathContent::Directory(entries) => {
-                ApiResponse::ok(render::directory(&api, &html, &reference, &entries))
-            }
-            PathContent::File(entry) => {
-                let bytes = git::blob(&located.git_dir, &entry.sha).map_err(internal)?;
-                ApiResponse::ok(render::file(&api, &html, &reference, &entry, &bytes))
-            }
-        })
+        contents(&located, request, request.param("filepath"))
+    }
+}
+
+impl Handler for ops::RepoGetContentsList {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        request.optional_scope("read:repository")?;
+        let located = locate(state, request)?;
+        contents(&located, request, "")
+    }
+}
+
+/// Entries Forgejo lists per page of a git tree unless the request asks for fewer.
+const TREE_PAGE_SIZE: usize = 1000;
+
+/// Runs `git ls-tree` on `tree`, answering its entries with sizes in git's order.
+fn list_tree(
+    git_dir: &std::path::Path,
+    tree: &str,
+    recursive: bool,
+) -> std::io::Result<Vec<git::TreeEntry>> {
+    let mut command = std::process::Command::new("git");
+    command
+        .current_dir(git_dir)
+        .env("GIT_DIR", git_dir)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .args(["ls-tree", "-z", "--long"]);
+    if recursive {
+        command.args(["-t", "-r"]);
+    }
+    let output = command.arg(tree).output()?;
+    if !output.status.success() {
+        return Err(std::io::Error::other(
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        ));
+    }
+    let mut entries = Vec::new();
+    for record in output
+        .stdout
+        .split(|byte| *byte == 0)
+        .filter(|r| !r.is_empty())
+    {
+        let record = String::from_utf8_lossy(record);
+        let (attributes, path) = record
+            .split_once('\t')
+            .ok_or_else(|| std::io::Error::other("unexpected ls-tree output"))?;
+        let mut fields = attributes.split_whitespace();
+        let (mode, kind, sha, size) = (fields.next(), fields.next(), fields.next(), fields.next());
+        let (Some(mode), Some(kind), Some(sha)) = (mode, kind, sha) else {
+            return Err(std::io::Error::other("unexpected ls-tree output"));
+        };
+        entries.push(git::TreeEntry {
+            kind: kind.to_owned(),
+            mode: mode.to_owned(),
+            sha: sha.to_owned(),
+            size: size.and_then(|size| size.parse().ok()).unwrap_or(0),
+            path: path.to_owned(),
+        });
+    }
+    Ok(entries)
+}
+
+/// The object `sha` names as Forgejo's `GetTree` resolves it: a full object id is taken as
+/// is, anything else must be a reference. Answers the id to report and the tree to list.
+fn tree_of(git_dir: &std::path::Path, sha: &str) -> Option<(String, String)> {
+    let id = if sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        sha.to_ascii_lowercase()
+    } else {
+        git::resolve_commit(git_dir, sha).ok()??
+    };
+    let rev_parse = |spec: String| {
+        let output = std::process::Command::new("git")
+            .env("GIT_DIR", git_dir)
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .args(["rev-parse", "--verify", "--quiet", &spec])
+            .output()
+            .ok()?;
+        output
+            .status
+            .success()
+            .then(|| String::from_utf8_lossy(&output.stdout).trim().to_owned())
+    };
+    let tree = rev_parse(format!("{id}^{{tree}}"))?;
+    Some((id, tree))
+}
+
+impl Handler for ops::GetTree {
+    fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
+        request.optional_scope("read:repository")?;
+        let located = locate(state, request)?;
+        let sha = request.param("sha");
+        let (id, tree) = tree_of(&located.git_dir, sha)
+            .ok_or_else(|| ApiResponse::error(400, &format!("sha not found [{sha}]")))?;
+        let recursive = matches!(
+            request.query("recursive"),
+            Some("true" | "1" | "t" | "T" | "TRUE" | "True")
+        );
+        let entries = list_tree(&located.git_dir, &tree, recursive).map_err(internal)?;
+        let number = |name: &str| {
+            request
+                .query(name)
+                .and_then(|value| value.parse::<usize>().ok())
+                .unwrap_or(0)
+        };
+        let per_page = match number("per_page") {
+            0 => TREE_PAGE_SIZE,
+            size => size.min(TREE_PAGE_SIZE),
+        };
+        let page = number("page").max(1);
+        let api = located.api(request);
+        let total = entries.len();
+        let start = per_page.saturating_mul(page - 1);
+        let mut response = render::tree(&api, &id, page, total);
+        if start < total {
+            response.truncated = total > per_page;
+            response.tree = Some(
+                entries
+                    .iter()
+                    .skip(start)
+                    .take(per_page)
+                    .map(|entry| render::tree_entry(&api, entry))
+                    .collect(),
+            );
+        }
+        Ok(ApiResponse::ok(response).with_header("x-total-count", total.to_string()))
     }
 }
 

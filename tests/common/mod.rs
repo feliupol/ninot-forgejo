@@ -146,6 +146,27 @@ impl<'a> Api<'a> {
         )
     }
 
+    /// Uploads `content` as the `attachment` field of a multipart form, as a browser would.
+    pub fn upload(&self, path: &str, file_name: &str, content: &[u8]) -> Reply {
+        let boundary = "ninot-test-boundary";
+        let mut body = format!(
+            "--{boundary}\r\nContent-Disposition: form-data; name=\"attachment\"; \
+             filename=\"{file_name}\"\r\nContent-Type: application/octet-stream\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend_from_slice(content);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        self.send(
+            self.client
+                .post(self.url(path))
+                .header(
+                    "content-type",
+                    format!("multipart/form-data; boundary={boundary}"),
+                )
+                .body(body),
+        )
+    }
+
     pub fn patch(&self, path: &str, body: Value) -> Reply {
         self.send(self.client.patch(self.url(path)).json(&body))
     }
