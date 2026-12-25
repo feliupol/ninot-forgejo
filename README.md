@@ -6,7 +6,7 @@ end-to-end tests that must not touch a real forge.
 Like its GitHub counterpart, it keeps state: repositories created through the API
 can be cloned and pushed to over smart HTTP, and what is pushed is visible through
 the API. Its API surface is generated from Forgejo's Swagger description, pinned in
-`spec/` with `scripts/update-spec.sh`. Operations without an implementation answer
+`spec/` with `scripts/update_spec.py`. Operations without an implementation answer
 `501 Not Implemented` with their `operationId`.
 
 ## Build
