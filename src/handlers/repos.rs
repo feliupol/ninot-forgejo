@@ -245,7 +245,7 @@ fn list_repos(
 
 impl Handler for ops::RepoGet {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
         Ok(ApiResponse::ok(rendered(&state, request, &found)))
@@ -255,7 +255,7 @@ impl Handler for ops::RepoGet {
 /// Topics are not modelled, so every repository has none.
 impl Handler for ops::RepoListTopics {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         find_repo(&lock(state), request)?;
         // The fake models no topics, so every repository has none.
         Ok(ApiResponse::ok(types::TopicName { topics: Vec::new() }))
@@ -470,7 +470,7 @@ impl Handler for ops::CreateFork {
 
 impl Handler for ops::ListForks {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
         let id = state

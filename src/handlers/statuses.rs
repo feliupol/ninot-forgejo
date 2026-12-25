@@ -120,7 +120,7 @@ impl Handler for ops::RepoCreateStatus {
 
 impl Handler for ops::RepoListStatuses {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let mut statuses = history(&lock(state), request)?;
         if let Some(wanted) = request.query("state") {
             statuses.retain(|status| {
@@ -142,7 +142,7 @@ impl Handler for ops::RepoListStatusesByRef {
 
 impl Handler for ops::RepoGetCombinedStatusByRef {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
         let sha = sha(&state, request)?;

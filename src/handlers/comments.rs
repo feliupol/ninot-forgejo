@@ -83,7 +83,7 @@ fn rendered_all(
 
 impl Handler for ops::IssueGetComments {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let index = issue_index(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
@@ -131,7 +131,7 @@ impl Handler for ops::IssueCreateComment {
 
 impl Handler for ops::IssueGetRepoComments {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
         Ok(paginate(
@@ -143,7 +143,7 @@ impl Handler for ops::IssueGetRepoComments {
 
 impl Handler for ops::IssueGetComment {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let id = comment_id(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;

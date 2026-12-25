@@ -194,7 +194,7 @@ fn edited_state(state: Option<&str>) -> Result<Option<Status>, ApiResponse> {
 
 impl Handler for ops::IssueListIssues {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
         let owner = state
@@ -248,7 +248,7 @@ impl Handler for ops::IssueCreateIssue {
 
 impl Handler for ops::IssueGetIssue {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let index = issue_index(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
@@ -265,7 +265,7 @@ impl Handler for ops::IssueGetIssue {
 
 impl Handler for ops::IssueGetCommentsAndTimeline {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let index = issue_index(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;

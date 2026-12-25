@@ -128,7 +128,7 @@ fn wanted_flags(body: &EditLabelInput) -> (Option<String>, Option<bool>, Option<
 
 impl Handler for ops::IssueListLabels {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
         let api = api_of(request, &found);
@@ -187,7 +187,7 @@ impl Handler for ops::IssueCreateLabel {
 
 impl Handler for ops::IssueGetLabel {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let id = label_id(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
@@ -300,7 +300,7 @@ fn wanted_labels(
 
 impl Handler for ops::IssueGetLabels {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:issue")?;
+        request.optional_scope("read:issue")?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
         let index = issue_of(&state, request, &found)?;

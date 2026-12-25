@@ -80,7 +80,7 @@ fn status_history_uses_the_latest_context_and_forgejo_priority() {
         Api::new(&server, None)
             .get(&format!("{root}/commits/feature/status"))
             .status,
-        401
+        404
     );
     let read_token = server
         .user("admin")

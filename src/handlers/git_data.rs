@@ -86,7 +86,7 @@ struct CreateFileInput {
 
 impl Handler for ops::RepoListBranches {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let located = locate(state, request)?;
         let api = located.api(request);
         let mut items = Vec::new();
@@ -101,7 +101,7 @@ impl Handler for ops::RepoListBranches {
 
 impl Handler for ops::RepoGetBranch {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let located = locate(state, request)?;
         let branch = request.param("branch");
         let sha = git::resolve_commit(&located.git_dir, &format!("refs/heads/{branch}"))
@@ -248,7 +248,7 @@ impl Handler for ops::RepoCreateFile {
 
 impl Handler for ops::RepoCompareDiff {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let located = locate(state, request)?;
         let (base, head) = request
             .param("basehead")
@@ -312,7 +312,7 @@ fn contents(located: &Located, request: &ApiRequest, path: &str) -> ApiResult {
 
 impl Handler for ops::RepoGetContents {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let located = locate(state, request)?;
         contents(&located, request, request.param("filepath"))
     }
@@ -453,7 +453,7 @@ impl Handler for ops::GetTree {
 
 impl Handler for ops::RepoGetRawFile {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let located = locate(state, request)?;
         let reference = request
             .query("ref")

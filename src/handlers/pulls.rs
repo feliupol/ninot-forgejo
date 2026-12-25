@@ -85,7 +85,7 @@ fn rendered_pr(
 
 impl Handler for ops::RepoListPullRequests {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
         let repo = state
@@ -228,7 +228,7 @@ impl Handler for ops::RepoCreatePullRequest {
 
 impl Handler for ops::RepoGetPullRequest {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let index = pr_index(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
@@ -309,7 +309,7 @@ impl Handler for ops::RepoEditPullRequest {
 
 impl Handler for ops::RepoDownloadPullDiffOrPatch {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let index = pr_index(request)?;
         let diff_type = request.param("diffType");
         let state = lock(state);
@@ -378,7 +378,7 @@ impl Handler for ops::RepoDownloadPullDiffOrPatch {
 
 impl Handler for ops::RepoGetPullRequestCommits {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let index = pr_index(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
@@ -414,7 +414,7 @@ impl Handler for ops::RepoGetPullRequestCommits {
 
 impl Handler for ops::RepoGetPullRequestFiles {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let index = pr_index(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;
@@ -460,7 +460,7 @@ impl Handler for ops::RepoGetPullRequestFiles {
 
 impl Handler for ops::RepoPullRequestIsMerged {
     fn handle(state: &Mutex<State>, request: &ApiRequest) -> ApiResult {
-        request.require_scope("read:repository")?;
+        request.optional_scope("read:repository")?;
         let index = pr_index(request)?;
         let state = lock(state);
         let found = find_repo(&state, request)?;

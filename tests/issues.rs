@@ -835,7 +835,7 @@ fn reading_issues_needs_the_read_issue_scope_and_writing_the_write_one() {
         Api::new(&server, None)
             .get("/repos/admin/tool/issues")
             .status,
-        401
+        200
     );
     assert_eq!(
         Api::new(&server, Some(&repository))
