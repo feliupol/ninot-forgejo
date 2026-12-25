@@ -10,7 +10,7 @@ use serde::Deserialize;
 
 use super::repos::{Found, find_repo};
 use super::{Handler, may_change, no_write};
-use crate::api::{ApiRequest, ApiResponse, ApiResult, PatchField, paginate};
+use crate::api::{ApiRequest, ApiResponse, ApiResult, PatchField, paginate, paginate_into};
 use crate::operation::ops;
 use crate::parse;
 use crate::render;
@@ -223,22 +223,29 @@ impl Handler for ops::IssueCreateIssue {
         let mut state = lock(state);
         let found = find_repo(&state, request)?;
         let assignees = assignees(&state, body.assignee, body.assignees)?.unwrap_or_default();
-        let labels = label_ids(
+        let mut labels = label_ids(
             state.tracker(&found.owner, &found.name),
             body.labels.as_deref().unwrap_or_default(),
         )?;
+        let mut seen = std::collections::BTreeSet::new();
+        labels.retain(|id| seen.insert(*id));
         let id = state.next_id();
         let index = state.tracker_mut(&found.owner, &found.name).add_issue(
             id,
             NewIssue {
                 title,
                 body: body.body.unwrap_or_default(),
-                poster,
-                labels,
+                poster: poster.clone(),
+                labels: labels.clone(),
                 assignees,
                 closed: body.closed.unwrap_or(false),
             },
         );
+        let mut event_labels = labels;
+        event_labels.sort_unstable();
+        for label in event_labels {
+            state.add_label_event(&found.owner, &found.name, index, label, true, &poster);
+        }
         Ok(ApiResponse::json(
             201,
             rendered(&state, request, &found, index),
@@ -279,29 +286,66 @@ impl Handler for ops::IssueGetCommentsAndTimeline {
         if tracker.issue(index).is_none() {
             return Err(ApiResponse::not_found());
         }
+        let api = format!("{}/repos/{}/{}", request.api_url, found.owner, found.name);
         let mut events: Vec<types::TimelineComment> = tracker
-            .pull(index)
+            .timeline
+            .get(&index)
             .into_iter()
-            .flat_map(|pull| pull.timeline.iter())
-            .map(|event| types::TimelineComment {
-                id: Some(event.id as i64),
-                type_: Some(event.kind.as_str().to_owned()),
-                created_at: Some(event.created_at),
-                ..Default::default()
+            .flatten()
+            .map(|event| {
+                let mut result = types::TimelineComment {
+                    id: Some(event.id as i64),
+                    created_at: Some(event.created_at),
+                    updated_at: Some(event.created_at),
+                    ..Default::default()
+                };
+                if let Some(kind) = event.kind {
+                    result.type_ = Some(kind.as_str().to_owned());
+                }
+                if let Some((id, added, actor)) = &event.label {
+                    result.type_ = Some("label".to_owned());
+                    result.body = Some(if *added { "1" } else { "" }.to_owned());
+                    result.user = state.user(actor).map(|user| render::user(request, user));
+                    result.label = tracker.label(*id).map(|label| render::label(&api, label));
+                }
+                result
             })
             .collect();
         events.extend(tracker.comments_of(index).into_iter().map(|comment| {
+            let rendered = render::comment(&state, request, owner, repo, comment);
             types::TimelineComment {
                 id: Some(comment.id as i64),
-                type_: Some("commented".to_owned()),
+                type_: Some("comment".to_owned()),
+                html_url: Some(rendered.html_url),
+                issue_url: Some(rendered.issue_url),
+                pull_request_url: Some(rendered.pull_request_url),
+                user: Some(rendered.user),
+                body: Some(rendered.body),
                 created_at: Some(comment.created_at),
                 updated_at: Some(comment.updated_at),
-                ref_comment: Some(render::comment(&state, request, owner, repo, comment)),
                 ..Default::default()
             }
         }));
-        events.sort_by_key(|event| event.created_at);
-        Ok(paginate(request, events))
+        events.sort_by_key(|event| (event.created_at, event.id));
+        if request
+            .query("page")
+            .and_then(|page| page.parse::<usize>().ok())
+            .unwrap_or(0)
+            == 0
+        {
+            let count = events.len();
+            return Ok(ApiResponse::ok((!events.is_empty()).then_some(events))
+                .with_header("x-total-count", count.to_string()));
+        }
+        let mut count = 0;
+        let mut response = paginate_into(request, events, |page| {
+            count = page.len();
+            (!page.is_empty()).then_some(page)
+        });
+        response
+            .headers
+            .retain(|(name, _)| name != "x-total-count" && name != "link");
+        Ok(response.with_header("x-total-count", count.to_string()))
     }
 }
 

@@ -84,6 +84,8 @@ pub struct Tracker {
     pub(super) comments: BTreeMap<u64, Comment>,
     /// The number the last issue was given.
     pub(super) last_index: u64,
+    /// Timeline events by issue number.
+    pub(crate) timeline: BTreeMap<u64, Vec<super::pull::TimelineEvent>>,
     /// Pull requests by their index, alongside issues.
     pub(crate) pulls: BTreeMap<u64, super::pull::PullRequest>,
 }
@@ -162,6 +164,29 @@ impl Tracker {
 }
 
 impl State {
+    /// Records a label change on an issue.
+    pub fn add_label_event(
+        &mut self,
+        owner: &str,
+        name: &str,
+        index: u64,
+        label: u64,
+        added: bool,
+        actor: &str,
+    ) {
+        let event = super::pull::TimelineEvent {
+            id: self.next_id(),
+            kind: None,
+            label: Some((label, added, actor.to_owned())),
+            created_at: now(),
+        };
+        self.tracker_mut(owner, name)
+            .timeline
+            .entry(index)
+            .or_default()
+            .push(event);
+    }
+
     /// The issue tracker of `owner/name`, which the caller can see.
     pub fn tracker(&self, owner: &str, name: &str) -> &Tracker {
         &self

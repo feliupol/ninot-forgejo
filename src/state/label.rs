@@ -76,6 +76,10 @@ impl Tracker {
         for issue in self.issues.values_mut() {
             issue.labels.retain(|carried| *carried != id);
         }
+        // Forgejo deletes a label's timeline events with the label.
+        for events in self.timeline.values_mut() {
+            events.retain(|event| event.label.as_ref().is_none_or(|(label, ..)| *label != id));
+        }
         Some(label)
     }
 }

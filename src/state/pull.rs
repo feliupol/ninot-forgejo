@@ -31,13 +31,15 @@ impl TimelineEventKind {
     }
 }
 
-/// One persisted pull-request timeline event.
+/// One persisted issue timeline event.
 #[derive(Clone)]
 pub struct TimelineEvent {
     /// Identifier unique across service resources.
     pub id: u64,
     /// Event kind returned in the REST timeline.
-    pub kind: TimelineEventKind,
+    pub kind: Option<TimelineEventKind>,
+    /// Label id, whether it was added, and the actor's login.
+    pub label: Option<(u64, bool, String)>,
     /// Event creation time.
     pub created_at: Timestamp,
 }
@@ -84,8 +86,6 @@ pub struct PullRequest {
     pub reviewers: Vec<String>,
     /// A deterministic pending merge, completed by the fixture's next advance.
     pub scheduled_merge: Option<ScheduledMerge>,
-    /// Timeline events in their creation order.
-    pub timeline: Vec<TimelineEvent>,
     /// Identifier unique across objects.
     pub id: u64,
     /// Shared index with issues.
@@ -149,7 +149,6 @@ impl super::Tracker {
             PullRequest {
                 reviewers: Vec::new(),
                 scheduled_merge: None,
-                timeline: Vec::new(),
                 id,
                 index,
                 title: new.title,
@@ -205,12 +204,14 @@ impl State {
         }
         let event = TimelineEvent {
             id: self.next_id(),
-            kind,
+            kind: Some(kind),
+            label: None,
             created_at: now(),
         };
-        self.pull_mut(owner, name, index)
-            .expect("pull request was checked above")
+        self.tracker_mut(owner, name)
             .timeline
+            .entry(index)
+            .or_default()
             .push(event);
         true
     }
